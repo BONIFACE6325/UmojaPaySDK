@@ -1,0 +1,166 @@
+require('dotenv').config();
+const express = require('express');
+const bodyParser = require('body-parser');
+const path = require('path');
+const { initDb, getDb } = require('./database');
+const { TzPay } = require('tzpay-library');
+
+const app = express();
+const PORT = 3000;
+
+// Configuration from .env
+const API_KEY = process.env.API_KEY;
+const API_SECRET = process.env.API_SECRET;
+const GATEWAY_URL = process.env.GATEWAY_URL || 'http://localhost:4000/api';
+const ENVIRONMENT = process.env.TZPAY_ENV || 'sandbox';
+
+// Initialize SDK
+let tzPay;
+try {
+    const config = {
+        apiKey: API_KEY,
+        apiSecret: API_SECRET,
+        environment: ENVIRONMENT,
+        gatewayUrl: GATEWAY_URL
+    };
+
+    // If production, you can add ClickPesa credentials here
+    if (ENVIRONMENT === 'production' && process.env.CP_CLIENT_ID) {
+        config.gateway = {
+            clickpesa: {
+                apiKey: process.env.CP_CLIENT_ID,
+                apiSecret: process.env.CP_API_KEY
+            }
+        };
+    }
+
+    tzPay = new TzPay(config);
+} catch (e) {
+    console.warn("TzPay SDK not initialized properly:", e.message);
+}
+
+app.set('view engine', 'ejs');
+app.use(bodyParser.urlencoded({ extended: true }));
+app.use(bodyParser.json());
+app.use(express.static('public'));
+
+// Routes
+
+// 1. Home - List Degrees
+app.get('/', async (req, res) => {
+    const db = await getDb();
+    const courses = await db.all('SELECT * FROM courses');
+    res.render('index', { courses, error: null });
+});
+
+// 2. Enrollment Page
+app.get('/enroll/:id', async (req, res) => {
+    const db = await getDb();
+    const course = await db.get('SELECT * FROM courses WHERE id = ?', req.params.id);
+    res.render('enroll', { course, API_KEY });
+});
+
+// 3. Process Payment (Initiated by Backend)
+app.post('/pay', async (req, res) => {
+    let { courseId, phone, studentName, provider } = req.body;
+
+    // Auto-format: Convert 07... to 2557...
+    if (phone.startsWith('0')) {
+        phone = '255' + phone.substring(1);
+    }
+
+    // Server-side validation (Mapping back to allowed prefixes)
+    const prefixes = {
+        mpesa: ['25574', '25575', '25576'],
+        tigopesa: ['25565', '25567', '25571', '25577'],
+        airtel: ['25568', '25569', '25578', '25579'],
+        halotel: ['25561', '25562'],
+        ttcl: ['25573']
+    };
+
+    const prefix2 = phone.substring(0, 5);
+    if (!prefixes[provider]?.includes(prefix2)) {
+        const db = await getDb();
+        return res.render('index', {
+            courses: await db.all('SELECT * FROM courses'),
+            error: `Invalid ${provider} number format. Must start with ${prefixes[provider].map(p => p.replace('255', '0')).join(', ')}.`
+        });
+    }
+
+    // We need to fetch the course price
+    const db = await getDb();
+    const course = await db.get('SELECT * FROM courses WHERE id = ?', courseId);
+
+    // Create a local enrollment record first (PENDING)
+    const orderId = `UNI-${Date.now()}`;
+    await db.run(
+        'INSERT INTO enrollments (order_id, student_name, course_id, phone, status) VALUES (?, ?, ?, ?, ?)',
+        orderId, studentName, courseId, phone, 'PENDING'
+    );
+
+    try {
+        // Call TzPay SDK
+        // Note: In this demo, we can either use the SDK on the backend OR allow the frontend to call the Platform directly.
+        // The SRS says "system which will send those request". Best practice is Backend-to-Backend for security.
+
+        if (!tzPay) throw new Error("TzPay not configured. check server.js");
+
+        const payment = await tzPay.requestPayment({
+            provider: provider, // Use selected provider
+            phone: phone,
+            amount: course.price,
+            reference: orderId
+        });
+
+        console.log(`[University] Payment initiated for ${studentName} (${phone}) via ${provider}`);
+        res.render('success', { orderId, message: 'Payment Initiated. check your phone.' });
+
+    } catch (e) {
+        console.error(e);
+        res.render('index', { courses: await db.all('SELECT * FROM courses'), error: 'Payment Failed: ' + e.message });
+    }
+});
+
+// 4. Enrollment Status Page
+app.get('/status/:orderId', async (req, res) => {
+    const db = await getDb();
+    const enrollment = await db.get(
+        `SELECT e.*, c.name as course_name 
+         FROM enrollments e 
+         JOIN courses c ON e.course_id = c.id 
+         WHERE e.order_id = ?`,
+        req.params.orderId
+    );
+    res.render('status', { enrollment });
+});
+
+// 5. Webhook Handler (THE CRITICAL PART)
+app.post('/callback', async (req, res) => {
+    const signature = req.headers['x-signature'];
+    const payload = req.body;
+
+    console.log('[University] Webhook Received:', payload);
+
+    // Verify Signature (Important!)
+    // In a real app: if (signRequest(payload, API_SECRET) !== signature) return res.sendStatus(403);
+
+    // Update Database
+    const db = await getDb();
+
+    // Payload from Platform: { reference, status, ... }
+    // our 'reference' is 'orderId'
+
+    await db.run(
+        'UPDATE enrollments SET status = ? WHERE order_id = ?',
+        payload.status, payload.reference
+    );
+
+    console.log(`[University] Enrollment ${payload.reference} for ${payload.phone || 'N/A'} updated to ${payload.status}`);
+    res.sendStatus(200);
+});
+
+initDb().then(() => {
+    app.listen(PORT, () => {
+        console.log(`University Demo running on http://localhost:${PORT}`);
+    });
+});
