@@ -1,0 +1,25 @@
+vite v7.3.1 building client environment for production...
+transforming...
+✓ 129 modules transformed.
+✗ Build failed in 3.73s
+error during build:
+[vite:vue] [vue/compiler-sfc] Identifier 'resetSimulation' has already been declared. (155:6)
+
+/opt/lampp/htdocs/Tzpay library/developer-portal/src/components/TransactionFlowSimulator.vue
+153|  };
+154|  
+155|  const resetSimulation = () => {
+   |        ^
+156|    timeouts.forEach(t => clearTimeout(t));
+157|    timeouts = [];
+file: /opt/lampp/htdocs/Tzpay library/developer-portal/src/components/TransactionFlowSimulator.vue:155:6
+    at constructor (/opt/lampp/htdocs/Tzpay library/developer-portal/node_modules/@babel/parser/lib/index.js:365:19)
+    at TypeScriptParserMixin.raise (/opt/lampp/htdocs/Tzpay library/developer-portal/node_modules/@babel/parser/lib/index.js:6599:19)
+    at TypeScriptScopeHandler.checkRedeclarationInScope (/opt/lampp/htdocs/Tzpay library/developer-portal/node_modules/@babel/parser/lib/index.js:1619:19)
+    at TypeScriptScopeHandler.declareName (/opt/lampp/htdocs/Tzpay library/developer-portal/node_modules/@babel/parser/lib/index.js:1585:12)
+    at TypeScriptScopeHandler.declareName (/opt/lampp/htdocs/Tzpay library/developer-portal/node_modules/@babel/parser/lib/index.js:4880:11)
+    at TypeScriptParserMixin.declareNameFromIdentifier (/opt/lampp/htdocs/Tzpay library/developer-portal/node_modules/@babel/parser/lib/index.js:7567:16)
+    at TypeScriptParserMixin.checkIdentifier (/opt/lampp/htdocs/Tzpay library/developer-portal/node_modules/@babel/parser/lib/index.js:7563:12)
+    at TypeScriptParserMixin.checkLVal (/opt/lampp/htdocs/Tzpay library/developer-portal/node_modules/@babel/parser/lib/index.js:7500:12)
+    at TypeScriptParserMixin.parseVarId (/opt/lampp/htdocs/Tzpay library/developer-portal/node_modules/@babel/parser/lib/index.js:13412:10)
+    at TypeScriptParserMixin.parseVarId (/opt/lampp/htdocs/Tzpay library/developer-portal/node_modules/@babel/parser/lib/index.js:9752:11)

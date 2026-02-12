@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue';
+import { ref, onMounted, watch, onUnmounted } from 'vue';
 import { useRoute } from 'vue-router';
+import TransactionFlowSimulator from './TransactionFlowSimulator.vue';
 
 const route = useRoute();
 
@@ -10,8 +11,15 @@ const props = defineProps<{
 
 const copiedId = ref<string | null>(null);
 const activeSection = ref('section3');
+const activeLang = ref('javascript'); // Current selected language for code tabs
+const activeLifecycleTab = ref<'sandbox' | 'production'>('sandbox'); // Current selected tab for transaction lifecycle
+
+// Mobile bottom sheet state
+const isBottomSheetOpen = ref(false);
+const isMobile = ref(false);
 
 const sections = [
+  { id: 'section2', title: '2. Quick Start' },
   { id: 'section3', title: '3. Introduction' },
   { id: 'section4', title: '4. How it Works' },
   { id: 'section5', title: '5. Prerequisites' },
@@ -25,6 +33,8 @@ const sections = [
   { id: 'section13', title: '13. TypeScript' },
   { id: 'section14', title: '14. Structure' },
   { id: 'section15', title: '15. Security' },
+  { id: 'section19', title: '19. Troubleshooting' },
+  { id: 'section20', title: '20. Examples' },
   { id: 'section16', title: '16. FAQ' },
   { id: 'section17', title: '17. Path' },
   { id: 'section18', title: '18. Summary' },
@@ -40,6 +50,11 @@ const copyToClipboard = (text: string, id: string) => {
 };
 
 const highlightedSection = ref<string | null>(null);
+let observer: IntersectionObserver | null = null;
+
+const toggleBottomSheet = () => {
+  isBottomSheetOpen.value = !isBottomSheetOpen.value;
+};
 
 const scrollTo = (id: string) => {
   activeSection.value = id;
@@ -47,19 +62,36 @@ const scrollTo = (id: string) => {
   if (el) {
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     
-    // Trigger highlight animation after scroll (approximate delay)
-    // Using a slightly longer delay (800ms) to ensure smooth scroll finishes
+    if (isMobile.value) {
+      isBottomSheetOpen.value = false;
+    }
+    
     setTimeout(() => {
       highlightedSection.value = id;
       setTimeout(() => {
         if (highlightedSection.value === id) highlightedSection.value = null;
-      }, 2500); // Highlight stays for 2.5s
+      }, 2500);
     }, 800);
   }
 };
 
+const checkMobile = () => {
+  isMobile.value = window.innerWidth < 1024;
+};
+
+const handleClickOutside = (event: MouseEvent) => {
+  const bottomSheet = document.getElementById('mobile-bottom-sheet');
+  const menuButton = document.getElementById('mobile-menu-button');
+  
+  if (isBottomSheetOpen.value && bottomSheet && menuButton) {
+    if (!bottomSheet.contains(event.target as Node) && !menuButton.contains(event.target as Node)) {
+      isBottomSheetOpen.value = false;
+    }
+  }
+};
+
 onMounted(() => {
-  const observer = new IntersectionObserver((entries) => {
+  observer = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
       if (entry.isIntersecting) {
         activeSection.value = entry.target.id;
@@ -69,16 +101,28 @@ onMounted(() => {
 
   sections.forEach((s) => {
     const el = document.getElementById(s.id);
-    if (el) observer.observe(el);
+    if (el && observer) observer.observe(el);
   });
 
-  // Handle initial hash
   if (route.hash) {
-    scrollTo(route.hash.replace('#', ''));
+    setTimeout(() => {
+      scrollTo(route.hash.replace('#', ''));
+    }, 500);
   }
+  
+  checkMobile();
+  window.addEventListener('resize', checkMobile);
+  document.addEventListener('click', handleClickOutside);
 });
 
-// Watch for hash changes (e.g. from sidebar clicks)
+onUnmounted(() => {
+  if (observer) {
+    observer.disconnect();
+  }
+  window.removeEventListener('resize', checkMobile);
+  document.removeEventListener('click', handleClickOutside);
+});
+
 watch(() => route.hash, (newHash) => {
   if (newHash) {
     scrollTo(newHash.replace('#', ''));
@@ -107,9 +151,199 @@ defineExpose({ scrollTo });
       </nav>
     </aside>
 
+    <!-- Mobile Bottom Navigation Bar (App-style) -->
+    <div class="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-slate-200 shadow-2xl">
+      <!-- Main Bottom Nav Tabs -->
+      <div class="flex items-center justify-around px-2 py-2">
+        <!-- Quick Navigation Items (First 3 sections) -->
+        <button
+          @click="scrollTo('section3')"
+          class="flex flex-col items-center justify-center flex-1 py-2 px-1 rounded-lg transition-all duration-200 active:bg-slate-100"
+          :class="activeSection === 'section3' ? 'text-emerald-600' : 'text-slate-500'"
+        >
+          <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+          </svg>
+          <span class="text-xs font-medium">Intro</span>
+        </button>
+
+        <button
+          @click="scrollTo('section6')"
+          class="flex flex-col items-center justify-center flex-1 py-2 px-1 rounded-lg transition-all duration-200 active:bg-slate-100"
+          :class="activeSection === 'section6' ? 'text-emerald-600' : 'text-slate-500'"
+        >
+          <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span class="text-xs font-medium">Install</span>
+        </button>
+
+        <button
+          @click="scrollTo('section7')"
+          class="flex flex-col items-center justify-center flex-1 py-2 px-1 rounded-lg transition-all duration-200 active:bg-slate-100"
+          :class="activeSection === 'section7' ? 'text-emerald-600' : 'text-slate-500'"
+        >
+          <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+          <span class="text-xs font-medium">Start</span>
+        </button>
+
+        <button
+          @click="scrollTo('section9')"
+          class="flex flex-col items-center justify-center flex-1 py-2 px-1 rounded-lg transition-all duration-200 active:bg-slate-100"
+          :class="activeSection === 'section9' ? 'text-emerald-600' : 'text-slate-500'"
+        >
+          <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+          </svg>
+          <span class="text-xs font-medium">Flow</span>
+        </button>
+
+        <!-- More Button -->
+        <button
+          @click="toggleBottomSheet"
+          class="flex flex-col items-center justify-center flex-1 py-2 px-1 rounded-lg transition-all duration-200 active:bg-slate-100"
+          :class="isBottomSheetOpen ? 'text-emerald-600 bg-emerald-50' : 'text-slate-500'"
+        >
+          <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+          <span class="text-xs font-medium">More</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Expandable More Menu (Bottom Sheet) -->
+    <div
+      v-show="isBottomSheetOpen"
+      @click="isBottomSheetOpen = false"
+      class="lg:hidden fixed inset-0 bg-black/50 z-40 transition-opacity duration-300"
+    ></div>
+
+    <div
+      class="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white rounded-t-3xl shadow-2xl transition-transform duration-300 max-h-[60vh] overflow-hidden"
+      :class="isBottomSheetOpen ? 'translate-y-0' : 'translate-y-full'"
+      style="margin-bottom: 0;"
+    >
+      <!-- Handle Bar -->
+      <div class="flex justify-center pt-3 pb-2">
+        <div class="w-12 h-1.5 bg-slate-300 rounded-full"></div>
+      </div>
+
+      <!-- Header -->
+      <div class="px-6 py-3 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">All Sections</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Navigate to any section</p>
+        </div>
+        <button
+          @click="isBottomSheetOpen = false"
+          class="p-2 hover:bg-slate-100 rounded-lg transition-colors"
+        >
+          <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Navigation List (Scrollable) -->
+      <nav class="overflow-y-auto scrollbar-custom px-4 py-3 space-y-1 pb-20" style="max-height: calc(60vh - 100px);">
+        <button
+          v-for="s in sections"
+          :key="s.id"
+          @click="scrollTo(s.id)"
+          class="w-full text-left px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 flex items-center justify-between"
+          :class="activeSection === s.id
+            ? 'bg-emerald-500 text-white shadow-md'
+            : 'text-slate-700 hover:bg-slate-100 active:bg-slate-200'"
+        >
+          <span>{{ s.title }}</span>
+          <svg
+            v-if="activeSection === s.id"
+            class="w-5 h-5"
+            fill="currentColor"
+            viewBox="0 0 20 20"
+          >
+            <path
+              fill-rule="evenodd"
+              d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+              clip-rule="evenodd"
+            />
+          </svg>
+          <svg
+            v-else
+            class="w-5 h-5 text-slate-400"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M9 5l7 7-7 7"
+            />
+          </svg>
+        </button>
+      </nav>
+    </div>
+
     <!-- Main Content -->
     <div class="flex-1 space-y-32 pb-40">
       
+      <!-- SECTION 2: Quick Start -->
+      <section id="section2" class="space-y-8 transition-all duration-700 rounded-[2rem] -mx-8 px-8 py-8" :class="highlightedSection === 'section2' ? 'bg-emerald-50/50 ring-1 ring-emerald-500/20 shadow-xl shadow-emerald-500/5 highlight-pulse' : ''">
+        <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-black text-emerald-600 uppercase tracking-widest">
+          <span>Get Started</span>
+          <span class="w-1 h-1 rounded-full bg-emerald-500"></span>
+          <span>5 Minutes</span>
+        </div>
+        <h2 class="text-4xl font-black font-poppins text-slate-900">2. Quick Start 🚀</h2>
+        <p class="text-lg font-medium text-slate-600">Get your first payment working in less than 5 minutes. No accounts or real money required.</p>
+        
+        <div class="space-y-6">
+          <div class="p-6 rounded-2xl bg-white border border-slate-200 space-y-4 shadow-sm">
+            <h4 class="text-sm font-black uppercase tracking-tight text-slate-400">Step 1: Install the SDK</h4>
+            <div class="flex items-center justify-between bg-slate-50 p-4 rounded-xl border border-slate-100 group">
+              <code class="text-emerald-600 font-mono font-bold text-sm">npm install @umojapay/sdk</code>
+              <button @click="copyToClipboard('npm install @umojapay/sdk', 'qs1')" class="text-slate-400 opacity-0 group-hover:opacity-100">
+                <svg v-if="copiedId === 'qs1'" class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="p-6 rounded-2xl bg-white border border-slate-200 space-y-4 shadow-sm">
+            <h4 class="text-sm font-black uppercase tracking-tight text-slate-400">Step 2: Copy this Code</h4>
+            <div class="bg-[#020617] rounded-xl overflow-hidden relative group">
+              <button @click="copyToClipboard('const { UmojaPay } = require(\'@umojapay/sdk\');\n\nconst umoja = new UmojaPay({ environment: \'sandbox\' });\n\numoja.requestPayment({\n  phone: \'255754123456\', // Sandbox auto-detects network\n  amount: 1000,\n  reference: \'TEST_\' + Date.now()\n}).then(console.log);', 'qs2')" class="absolute top-3 right-3 text-white/40 hover:text-white transition-colors z-10">
+                {{ copiedId === 'qs2' ? 'Copied!' : 'Copy' }}
+              </button>
+              <pre class="p-6 text-[12px] text-blue-300 font-mono overflow-x-auto whitespace-pre"><code>const { UmojaPay } = require('@umojapay/sdk');
+
+const umoja = new UmojaPay({ environment: 'sandbox' });
+
+umoja.requestPayment({
+  phone: '255754123456', 
+  amount: 1000,
+  reference: 'TEST_' + Date.now()
+}).then(console.log);</code></pre>
+            </div>
+          </div>
+
+          <div class="p-6 rounded-2xl bg-emerald-500/5 border border-emerald-500/20">
+             <div class="flex items-center space-x-3 text-emerald-700 font-bold mb-2">
+                <span class="text-xl">🎉</span>
+                <span>You just made a payment request!</span>
+             </div>
+             <p class="text-sm text-emerald-600/80 font-medium ml-9">
+                Save that code as <code class="bg-emerald-500/10 px-1 rounded text-emerald-700">test.js</code> and run <code class="bg-emerald-500/10 px-1 rounded text-emerald-700">node test.js</code>. You'll see the response immediately!
+             </p>
+          </div>
+        </div>
+      </section>
+
       <!-- SECTION 3: Introduction -->
       <section id="section3" class="space-y-6 transition-all duration-700 rounded-[2rem] -mx-8 px-8 py-8" :class="highlightedSection === 'section3' ? 'bg-emerald-50/50 ring-1 ring-emerald-500/20 shadow-xl shadow-emerald-500/5 highlight-pulse' : ''">
         <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-purple-500/10 border border-purple-500/20 text-[10px] font-black text-purple-500 uppercase tracking-widest">
@@ -118,13 +352,22 @@ defineExpose({ scrollTo });
           <span>Intro</span>
         </div>
         <h2 class="text-4xl font-black font-poppins text-slate-900">3. Introduction</h2>
-        <div class="prose max-w-none space-y-4 font-medium text-slate-600 leading-relaxed text-lg">
+        <div class="prose max-w-none space-y-6 font-medium text-slate-600 leading-relaxed text-lg">
           <p>
-            UmojaPay is a high-performance SDK that allows developers to send and receive payments from all Tanzanian mobile money providers using a single API.
+            UmojaPay is a high-performance SDK designed to simplify mobile money integration for Tanzanian developers.
           </p>
-          <p>
-            In Tanzania, every mobile network (MNO) like Vodacom or Tigo has its own complex API. Dealing with them one by one is a nightmare for students and startups. UmojaPay solves this by giving you **one library** that talks to everyone.
-          </p>
+          <div class="p-8 rounded-[2.5rem] bg-indigo-50 border border-indigo-100 shadow-sm">
+             <h4 class="text-sm font-black text-indigo-600 uppercase tracking-widest mb-4">The Bridge to ClickPesa</h4>
+             <p class="text-base text-slate-700 font-bold leading-relaxed">
+                Most developers in Tanzania use <strong>ClickPesa</strong> because it is already integrated with all MNOs (Vodacom, Tigo, Airtel, Halotel). However, integrating with the ClickPesa API directly can be complex for beginners.
+             </p>
+             <div class="p-6 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-start space-x-4">
+                <span class="text-2xl mt-1">💡</span>
+                <p class="text-sm font-bold text-indigo-700 leading-relaxed">
+                   <strong>UmojaPay is the library that helps you talk to ClickPesa.</strong> We provide a simplified interface so you can send a payment request in 3 lines of code instead of 100.
+                </p>
+             </div>
+          </div>
         </div>
       </section>
 
@@ -133,21 +376,21 @@ defineExpose({ scrollTo });
         <h2 class="text-3xl font-black font-poppins text-slate-900">4. How UmojaPay Works</h2>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
           <div class="p-8 rounded-3xl border border-red-500/10 bg-red-500/[0.02]">
-            <h4 class="text-red-500 font-black text-sm uppercase tracking-widest mb-4">Without UmojaPay</h4>
+            <h4 class="text-red-500 font-black text-sm uppercase tracking-widest mb-4">Direct MNO (Hard)</h4>
             <ul class="space-y-3 text-xs opacity-60 font-bold">
-              <li class="flex items-center"><span class="mr-2">❌</span> Multiple Different APIs</li>
-              <li class="flex items-center"><span class="mr-2">❌</span> Different auth credentials</li>
-              <li class="flex items-center"><span class="mr-2">❌</span> Constant maintenance</li>
-              <li class="flex items-center"><span class="mr-2">❌</span> Painful learning curve</li>
+              <li class="flex items-center"><span class="mr-2">❌</span> Apply to Vodacom, Tigo, Airtel separately</li>
+              <li class="flex items-center"><span class="mr-2">❌</span> Manage 4 different API endpoints</li>
+              <li class="flex items-center"><span class="mr-2">❌</span> 4 sets of auth credentials</li>
+              <li class="flex items-center"><span class="mr-2">❌</span> No central sandbox for testing</li>
             </ul>
           </div>
           <div class="p-8 rounded-3xl border border-green-500/10 bg-green-500/[0.02]">
-            <h4 class="text-green-500 font-black text-sm uppercase tracking-widest mb-4">With UmojaPay</h4>
+            <h4 class="text-green-500 font-black text-sm uppercase tracking-widest mb-4">UmojaPay + ClickPesa (Easy)</h4>
             <ul class="space-y-3 text-xs opacity-80 font-bold">
-              <li class="flex items-center"><span class="mr-2">✅</span> One SDK, One API Key</li>
-              <li class="flex items-center"><span class="mr-2">✅</span> Unified Request Structure</li>
-              <li class="flex items-center"><span class="mr-2">✅</span> Telco logic hidden internally</li>
-              <li class="flex items-center"><span class="mr-2">✅</span> Focus 100% on your product</li>
+              <li class="flex items-center"><span class="mr-2">✅</span> **UmojaPay SDK** provides one clean API</li>
+              <li class="flex items-center"><span class="mr-2">✅</span> **ClickPesa** handles all telco connections</li>
+              <li class="flex items-center"><span class="mr-2">✅</span> Single dashboard for all mobile money</li>
+              <li class="flex items-center"><span class="mr-2">✅</span> Instant access to all MNOs at once</li>
             </ul>
           </div>
         </div>
@@ -155,47 +398,48 @@ defineExpose({ scrollTo });
            <!-- Light ray effect -->
            <div class="absolute top-0 left-1/2 -translate-x-1/2 w-full h-full bg-gradient-to-b from-emerald-500/5 to-transparent skew-x-12 blur-3xl pointer-events-none"></div>
            
+           <!-- Revised Diagram Flow -->
            <div class="flex flex-wrap items-center justify-center gap-6 text-[10px] font-black uppercase tracking-tighter text-slate-400 relative z-10">
               <div class="flex flex-col items-center gap-2">
-                 <div class="w-12 h-20 bg-slate-800 rounded-xl border-2 border-slate-700 relative shadow-2xl flex flex-col items-center justify-between py-2 group-hover:scale-110 transition-transform">
-                    <div class="w-8 h-1 bg-slate-700 rounded-full"></div>
-                    <div class="w-6 h-6 rounded-full bg-blue-500/20 flex items-center justify-center text-[8px] text-blue-400">P</div>
-                    <div class="w-2 h-2 rounded-full bg-slate-700"></div>
-                 </div>
-                 <span class="text-[9px]">User Phone</span>
+                 <div class="px-5 py-3 bg-white border border-slate-100 rounded-2xl shadow-sm font-bold text-slate-600">Your App</div>
+                 <span class="text-[8px] text-slate-400 font-black">DEVELOPER</span>
               </div>
-
-              <svg class="w-6 h-6 text-slate-300 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"></path></svg>
-              
-              <div class="px-4 py-2 bg-white border border-slate-100 rounded-2xl shadow-sm font-bold text-slate-600">Your App</div>
               
               <svg class="w-6 h-6 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"></path></svg>
               
               <div class="flex flex-col items-center">
-                  <div class="px-6 py-3 bg-emerald-600 text-white rounded-2xl shadow-xl shadow-emerald-500/20 relative group">
-                      <span class="relative z-10">UmojaPay SDK</span>
-                      <div class="absolute inset-0 bg-white/20 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                  <div class="px-6 py-3 bg-indigo-600 text-white rounded-2xl shadow-xl shadow-indigo-500/20 font-black tracking-widest">
+                      UmojaPay SDK
                   </div>
-                  <span class="text-[8px] mt-2 normal-case font-black text-emerald-600 tracking-widest">SINGLE CONNECTION</span>
+                  <span class="text-[8px] mt-2 text-indigo-500 font-black tracking-widest">SIMPLIFIER</span>
+              </div>
+
+              <svg class="w-6 h-6 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"></path></svg>
+
+              <div class="flex flex-col items-center">
+                  <div class="px-6 py-3 bg-emerald-600 text-white rounded-2xl shadow-xl shadow-emerald-500/20 font-black tracking-widest">
+                      ClickPesa API
+                  </div>
+                  <span class="text-[8px] mt-2 text-emerald-600 font-black tracking-widest">GATEWAY</span>
               </div>
               
               <svg class="w-6 h-6 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"></path></svg>
               
-              <div class="grid grid-cols-2 gap-2">
-                  <div class="px-3 py-2 bg-white border border-slate-100 rounded-xl text-[9px] shadow-sm flex items-center space-x-2">
+              <div class="grid grid-cols-2 gap-2 opacity-50">
+                  <div class="px-3 py-2 bg-slate-100 rounded-xl text-[9px] flex items-center space-x-2">
                      <span class="w-1.5 h-1.5 rounded-full bg-red-500"></span>
-                     <span>Vodacom</span>
+                     <span>M-Pesa</span>
                   </div>
-                  <div class="px-3 py-2 bg-white border border-slate-100 rounded-xl text-[9px] shadow-sm flex items-center space-x-2">
+                  <div class="px-3 py-2 bg-slate-100 rounded-xl text-[9px] flex items-center space-x-2">
                      <span class="w-1.5 h-1.5 rounded-full bg-orange-500"></span>
                      <span>Tigo</span>
                   </div>
-                  <div class="px-3 py-2 bg-white border border-slate-100 rounded-xl text-[9px] shadow-sm flex items-center space-x-2">
+                  <div class="px-3 py-2 bg-slate-100 rounded-xl text-[9px] flex items-center space-x-2">
                      <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
                      <span>Airtel</span>
                   </div>
-                  <div class="px-3 py-2 bg-orange-600 text-white rounded-xl text-[9px] shadow-lg shadow-orange-500/20 flex items-center space-x-2 font-black">
-                     <span class="w-1.5 h-1.5 rounded-full bg-white animate-ping"></span>
+                  <div class="px-3 py-2 bg-slate-100 rounded-xl text-[9px] flex items-center space-x-2">
+                     <span class="w-1.5 h-1.5 rounded-full bg-orange-600"></span>
                      <span>Halotel</span>
                   </div>
               </div>
@@ -206,16 +450,34 @@ defineExpose({ scrollTo });
       <!-- SECTION 5: Prerequisites -->
       <section id="section5" class="space-y-6 transition-all duration-700 rounded-[2rem] -mx-8 px-8 py-8" :class="highlightedSection === 'section5' ? 'bg-emerald-50/50 ring-1 ring-emerald-500/20 shadow-xl shadow-emerald-500/5 highlight-pulse' : ''">
         <h2 class="text-3xl font-black font-poppins text-slate-900">5. Prerequisites</h2>
-        <p class="opacity-60 font-medium">Keep it simple. You only need these to start:</p>
-        <ul class="space-y-4">
-           <li v-for="p in ['Node.js (v18+)', 'npm or yarn', 'Basic JavaScript knowledge']" :key="p" class="flex items-center space-x-3 text-sm font-bold opacity-80">
-              <span class="w-2 h-2 rounded-full bg-purple-500"></span>
-              <span>{{ p }}</span>
-           </li>
-        </ul>
-        <div class="p-4 bg-blue-500/5 border border-blue-500/10 rounded-2xl">
-           <p class="text-[10px] font-black text-blue-400 uppercase tracking-widest">Note for Beginners</p>
-           <p class="text-xs opacity-60 mt-1">You do NOT need MNO credentials yet. That's what the sandbox is for!</p>
+        <div class="space-y-4">
+           <p class="text-slate-600 font-medium">To get started with <strong>UmojaPay</strong>, you only need three things:</p>
+           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div class="p-4 rounded-2xl bg-white border border-slate-100 shadow-sm flex flex-col items-center text-center space-y-2">
+                 <span class="text-2xl">🟢</span>
+                 <h5 class="font-bold text-slate-900">Node.js</h5>
+                 <p class="text-[10px] text-slate-500 font-bold uppercase tracking-tight">Version 18 or higher</p>
+              </div>
+              <div class="p-4 rounded-2xl bg-white border border-slate-100 shadow-sm flex flex-col items-center text-center space-y-2">
+                 <span class="text-2xl">🟠</span>
+                 <h5 class="font-bold text-slate-900">NPM / Yarn</h5>
+                 <p class="text-[10px] text-slate-500 font-bold uppercase tracking-tight">Package manager</p>
+              </div>
+              <div class="p-4 rounded-2xl bg-white border border-slate-100 shadow-sm flex flex-col items-center text-center space-y-2">
+                 <span class="text-2xl">🔵</span>
+                 <h5 class="font-bold text-slate-900">Basic JS</h5>
+                 <p class="text-[10px] text-slate-500 font-bold uppercase tracking-tight">Fundamental logic</p>
+              </div>
+           </div>
+        </div>
+        <div class="p-6 bg-emerald-500/5 border border-emerald-500/20 rounded-2xl">
+           <div class="flex items-start space-x-3">
+              <span class="text-emerald-600 mt-1">💡</span>
+              <div>
+                 <p class="text-sm font-black text-emerald-700 uppercase tracking-widest">No Credentials Needed</p>
+                 <p class="text-xs text-emerald-600/80 mt-1 font-medium italic">You do NOT need MNO contracts or production API keys to start. The Sandbox environment is completely free and works with zero configuration.</p>
+              </div>
+           </div>
         </div>
       </section>
 
@@ -223,7 +485,7 @@ defineExpose({ scrollTo });
       <section id="section6" class="space-y-8 transition-all duration-700 rounded-[2rem] -mx-8 px-8 py-8" :class="highlightedSection === 'section6' ? 'bg-emerald-50/50 ring-1 ring-emerald-500/20 shadow-xl shadow-emerald-500/5 highlight-pulse' : ''">
         <h2 class="text-3xl font-black font-poppins text-slate-900">6. Installation</h2>
         <div class="space-y-6">
-           <div class="p-6 rounded-2xl bg-white border border-slate-200 flex items-center justify-between group h-20 shadow-sm">
+           <div class="p-6 rounded-2xl bg-white border border-slate-200 flex items-center justify-between group h-20 shadow-sm transition-all hover:border-emerald-500/30">
               <code class="text-emerald-600 font-mono font-bold text-lg">npm install @umojapay/sdk</code>
               <button 
                 @click="copyToClipboard('npm install @umojapay/sdk', 'i1')"
@@ -234,62 +496,134 @@ defineExpose({ scrollTo });
                 <svg v-else class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
               </button>
            </div>
-           <p class="text-xs text-slate-400 font-bold italic">Remember: Install this locally in your project folder, not globally.</p>
+           
+           <div class="p-8 rounded-3xl bg-slate-50 border border-slate-100 shadow-inner">
+              <h4 class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 mb-6 flex items-center">
+                 <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2z"></path></svg>
+                 Where is the library?
+              </h4>
+              <div class="font-mono text-sm space-y-2">
+                 <p class="text-slate-400">your-project/</p>
+                 <p class="text-slate-400">├── <span class="text-emerald-600">node_modules/</span></p>
+                 <p class="text-slate-400">│   └── <span class="text-indigo-600 font-bold">@umojapay/sdk/</span> <span class="opacity-50 text-[10px] italic">← Our library lives here</span></p>
+                 <p class="text-slate-400">├── package.json</p>
+                 <p class="text-slate-400">└── index.js <span class="opacity-50 text-[10px] italic">← You import it here</span></p>
+              </div>
+           </div>
         </div>
       </section>
+
 
       <!-- SECTION 7: First Payment -->
       <section id="section7" class="space-y-8 transition-all duration-700 rounded-[2rem] -mx-8 px-8 py-8" :class="highlightedSection === 'section7' ? 'bg-emerald-50/50 ring-1 ring-emerald-500/20 shadow-xl shadow-emerald-500/5 highlight-pulse' : ''">
         <h2 class="text-4xl font-black font-poppins text-slate-900">7. First Payment (Sandbox)</h2>
         <div class="p-6 rounded-2xl bg-yellow-500/5 border border-yellow-500/10">
-           <p class="text-sm font-bold text-yellow-500 opacity-80">
-              "Sandbox" means we are playing in a safe environment. No real money moves, and you don't need real MNO accounts. Use this for all your testing.
+           <p class="text-sm font-bold text-yellow-500 opacity-80 leading-relaxed">
+              Before you begin, register at the **[UmojaPay Developer Portal](https://github.com/BONIFACE6325/UmojaPaySDK)** to get your sandbox credentials. This portal allows you to simulate real MNO responses.
            </p>
         </div>
 
-        <div class="p-6 rounded-2xl bg-purple-500/5 border border-purple-500/10 mb-6">
-           <p class="text-sm font-bold text-purple-400 opacity-90 flex items-center">
-              <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-              Auto-Detection: You don't need to specify the provider! The system automatically detects it from your phone number prefix.
-           </p>
+        <!-- Language Tabs -->
+        <div class="flex items-center space-x-4 mb-4 overflow-x-auto pb-2 scrollbar-hide">
+           <button 
+             v-for="lang in [
+               { id: 'javascript', name: 'JavaScript', icon: '🟨' },
+               { id: 'php', name: 'PHP', icon: '🐘' },
+               { id: 'python', name: 'Python', icon: '🐍' }
+             ]" 
+             :key="lang.id"
+             @click="activeLang = lang.id"
+             class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all shadow-sm flex items-center space-x-2 border whitespace-nowrap"
+             :class="activeLang === lang.id ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-400 border-slate-100 hover:border-emerald-200'"
+           >
+             <span>{{ lang.icon }}</span>
+             <span>{{ lang.name }}</span>
+           </button>
         </div>
 
-        <div class="relative group">
-           <div class="absolute -inset-1 bg-emerald-600 rounded-[2rem] blur opacity-5 group-hover:opacity-10 transition"></div>
-           <div class="relative rounded-[2rem] bg-[#020617] border border-white/5 overflow-hidden shadow-2xl">
-              <div class="px-8 py-4 bg-white/[0.02] border-b border-white/5 flex justify-between items-center text-[10px] font-black uppercase tracking-widest text-slate-500">
-                 <span>index.js</span>
-                 <button @click="copyToClipboard('// JS SDK Example...', 'c7')" class="hover:text-white transition-colors">
-                    {{ copiedId === 'c7' ? 'Copied!' : 'Copy Example' }}
-                 </button>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
+           <div class="space-y-6">
+              <div class="relative group">
+                 <div class="absolute -inset-1 bg-emerald-600 rounded-[2rem] blur opacity-5 group-hover:opacity-10 transition"></div>
+                 <div class="relative rounded-[2rem] bg-[#020617] border border-white/5 overflow-hidden shadow-2xl">
+                    <div class="px-8 py-4 bg-white/[0.02] border-b border-white/5 flex justify-between items-center text-[10px] font-black uppercase tracking-widest text-slate-500">
+                       <span>Example in {{ activeLang.toUpperCase() }}</span>
+                       <button @click="copyToClipboard('// Code Example...', 'c7')" class="hover:text-white transition-colors">Copy</button>
+                    </div>
+                    
+                    <!-- JavaScript Example -->
+                    <pre v-if="activeLang === 'javascript'" class="p-10 text-[13px] text-blue-300 font-mono leading-relaxed overflow-x-auto"><code><span class="text-gray-500">// 1. Load the SDK</span>
+const { UmojaPay } = require('@umojapay/sdk');
+
+const umoja = new UmojaPay({ environment: 'sandbox' });
+
+<span class="text-gray-500">// 2. Request Payment</span>
+await umoja.requestPayment({
+  phone: "255754123456", 
+  amount: 5000,
+  reference: "INV-001"
+});</code></pre>
+
+                    <!-- PHP Example -->
+                    <pre v-if="activeLang === 'php'" class="p-10 text-[13px] text-blue-300 font-mono leading-relaxed overflow-x-auto"><code><span class="text-gray-500">// 1. Load via Composer</span>
+use UmojaPay\SDK;
+
+$umoja = new SDK(['environment' => 'sandbox']);
+
+<span class="text-gray-500">// 2. Request Payment</span>
+$res = $umoja->requestPayment([
+    'phone' => '255754123456',
+    'amount' => 5000,
+    'reference' => 'INV-001'
+]);</code></pre>
+
+                    <!-- Python Example -->
+                    <pre v-if="activeLang === 'python'" class="p-10 text-[13px] text-blue-300 font-mono leading-relaxed overflow-x-auto"><code><span class="text-gray-500"># 1. Import library</span>
+from umojaypay import UmojaPay
+
+umoja = UmojaPay(environment='sandbox')
+
+<span class="text-gray-500"># 2. Request Payment</span>
+res = umoja.request_payment(
+    phone='255754123456',
+    amount=5000,
+    reference='INV-001'
+)</code></pre>
+                 </div>
               </div>
-              <pre class="p-10 text-[13px] text-blue-300 font-mono leading-relaxed overflow-x-auto"><code><span class="text-gray-500">// 1. Load the SDK</span>
-const { UmojaPay } = require('umojapay');
-
-<span class="text-gray-500">// 2. Connect to Sandbox</span>
-const umoja = new UmojaPay({
-  environment: "sandbox",
-  apiKey: "umojapay_sandbox_demo",
-  apiSecret: "sk_sandbox_demo"
-});
-
-<span class="text-gray-500">// 3. Request Payment (provider auto-detected!)</span>
-async function test() {
-  const res = await umoja.requestPayment({
-    phone: "255754123456", <span class="text-gray-500">// Vodacom → auto-detects mpesa</span>
-    amount: 5000,
-    reference: "MY_ORDER_1"
-  });
-  console.log(res);
-}
-
-test();</code></pre>
+              <div class="p-6 rounded-2xl bg-emerald-500/5 border border-emerald-500/20">
+                 <p class="text-xs font-bold text-emerald-700 uppercase tracking-widest mb-2">Auto-Detection</p>
+                 <p class="text-xs text-emerald-600/80 font-medium">You don't need to specify the provider! UmojaPay automatically detects **M-Pesa, Tigo, Airtel, or Halotel** from the prefix.</p>
+              </div>
            </div>
-        </div>
-        
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-bold opacity-70">
-           <div class="p-4 rounded-xl bg-white/5"><span class="text-purple-500">phone</span>: Always use 255 format.</div>
-           <div class="p-4 rounded-xl bg-white/5"><span class="text-purple-500">amount</span>: Must be a positive number.</div>
+
+           <!-- Phone Mockup -->
+           <div class="flex flex-col items-center space-y-6">
+              <div class="relative w-64 h-[500px] bg-slate-900 rounded-[3rem] border-[8px] border-slate-800 shadow-2xl overflow-hidden ring-1 ring-white/10">
+                 <div class="flex justify-between px-6 pt-4 text-[8px] text-white/40 font-bold tracking-widest uppercase">
+                    <span>M-Pesa 4G</span>
+                    <span>12:45</span>
+                 </div>
+                 <div class="p-6 flex flex-col items-center justify-center h-full space-y-6">
+                    <div class="w-full bg-white rounded-2xl p-6 shadow-2xl space-y-4 animate-fade-up">
+                       <h5 class="text-center text-xs font-black text-slate-900 border-b border-slate-100 pb-3 uppercase tracking-tighter">M-Pesa Payment</h5>
+                       <p class="text-[11px] text-slate-600 font-bold leading-relaxed">
+                          Enter PIN to pay <span class="text-red-600">5,000 TZS</span> to <span class="text-emerald-600 font-black">YourApp</span>
+                       </p>
+                       <div class="flex justify-center space-x-2">
+                          <div v-for="i in 4" :key="i" class="w-2 h-2 rounded-full" :class="i < 3 ? 'bg-slate-900' : 'bg-slate-200'"></div>
+                       </div>
+                       <div class="grid grid-cols-2 gap-2 pt-2">
+                          <button class="py-2 text-[10px] font-black uppercase tracking-widest bg-slate-100 text-slate-400 rounded-lg">Cancel</button>
+                          <button class="py-2 text-[10px] font-black uppercase tracking-widest bg-red-600 text-white rounded-lg shadow-lg">Confirm</button>
+                       </div>
+                    </div>
+                    <p class="text-[10px] text-white/30 font-black uppercase tracking-widest text-center px-4 leading-relaxed italic">Customer See this popup</p>
+                 </div>
+                 <div class="absolute bottom-2 left-1/2 -translate-x-1/2 w-20 h-1 bg-white/20 rounded-full"></div>
+              </div>
+              <p class="text-xs font-black text-slate-400 uppercase tracking-widest">Visual Simulation</p>
+           </div>
         </div>
       </section>
 
@@ -321,152 +655,208 @@ test();</code></pre>
       </section>
 
       <!-- SECTION 9: Lifecycle -->
-      <section id="section9" class="space-y-12">
-        <div class="space-y-4">
-           <h2 class="text-3xl font-extrabold font-poppins text-slate-900 mb-4 transition-all duration-700 rounded-[2rem] -mx-8 px-8 py-8" :class="highlightedSection === 'section9' ? 'bg-emerald-50/50 ring-1 ring-emerald-500/20 shadow-xl shadow-emerald-500/5 highlight-pulse' : ''">9. Transaction Lifecycle</h2>
-           <p class="text-slate-600 leading-relaxed font-medium">Standard flow for all Tanzanian mobile payments:</p>
+      <section id="section9" class="space-y-8 transition-all duration-700 rounded-[2rem] -mx-8 px-8 py-8" :class="highlightedSection === 'section9' ? 'bg-emerald-50/50 ring-1 ring-emerald-500/20 shadow-xl shadow-emerald-500/5 highlight-pulse' : ''">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
+           <div class="space-y-4">
+              <h2 class="text-3xl font-extrabold font-poppins text-slate-900">9. Transaction Lifecycle</h2>
+              <p class="text-slate-600 leading-relaxed font-medium max-w-xl">
+                Observe the data journey. You can switch between **Real Money** (Production Flow) and **My Sandbox** (Local testing simulation).
+              </p>
+           </div>
+           
+           <!-- Lifecycle Tabs -->
+           <div class="flex bg-slate-100 p-1 rounded-2xl border border-slate-200">
+              <button 
+                @click="activeLifecycleTab = 'sandbox'"
+                class="px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all"
+                :class="activeLifecycleTab === 'sandbox' ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-500 hover:text-slate-900'"
+              >
+                My Sandbox
+              </button>
+              <button 
+                @click="activeLifecycleTab = 'production'"
+                class="px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all"
+                :class="activeLifecycleTab === 'production' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-900'"
+              >
+                Real Money
+              </button>
+           </div>
         </div>
-        <!-- Sequence Diagram -->
-        <div class="p-10 rounded-[2.5rem] bg-white border border-slate-100 shadow-xl overflow-x-auto no-scrollbar relative min-w-[600px]">
-           <!-- Lifelines Background -->
-           <div class="absolute inset-0 flex justify-between px-20 pointer-events-none">
-              <div class="w-px h-full border-l-2 border-dashed border-slate-100"></div>
-              <div class="w-px h-full border-l-2 border-dashed border-slate-100"></div>
-              <div class="w-px h-full border-l-2 border-dashed border-slate-100"></div>
-           </div>
-
-           <!-- Actor Headers -->
-           <div class="flex justify-between items-center mb-12 relative z-10 px-10">
-              <div class="w-32 py-3 rounded-2xl bg-slate-900 text-white text-[10px] font-black uppercase text-center shadow-lg">Merchant App</div>
-              <div class="w-32 py-3 rounded-2xl bg-emerald-600 text-white text-[10px] font-black uppercase text-center shadow-lg">UmojaPay (PG)</div>
-              <div class="w-32 py-3 rounded-2xl bg-blue-600 text-white text-[10px] font-black uppercase text-center shadow-lg">Telco (MNO)</div>
-           </div>
-
-           <!-- Flow Steps -->
-           <div class="space-y-10 relative z-10">
-              
-              <!-- Step 1: Request -->
-              <div class="relative h-8 flex items-center">
-                 <div class="absolute left-[80px] right-[50%] h-px bg-slate-200"></div>
-                 <div class="absolute right-[50%] -translate-y-1/2 translate-x-1 font-black text-[9px] text-emerald-600 bg-white px-2">1. Initiate Payment(Amount, Phone)</div>
-                 <div class="absolute right-[50%] w-2 h-2 border-t-2 border-r-2 border-slate-200 rotate-45"></div>
-              </div>
-
-              <!-- Step 2: Verification -->
-              <div class="relative h-8 flex items-center">
-                 <div class="absolute left-[50%] right-[80px] h-px bg-slate-200"></div>
-                 <div class="absolute left-[50%] -translate-y-1/2 translate-x-4 font-black text-[9px] text-blue-600 bg-white px-2">2. Process Carrier Request</div>
-                 <div class="absolute right-[80px] w-2 h-2 border-t-2 border-r-2 border-slate-200 rotate-45"></div>
-              </div>
-
-              <!-- Step 3: USSD Push -->
-              <div class="relative h-8 flex items-center">
-                 <div class="absolute left-[50%] right-[80px] h-px bg-slate-200 flex items-center justify-center">
-                    <div class="px-3 py-1 bg-amber-50 border border-amber-200 rounded-full text-[8px] font-black text-amber-600 uppercase tracking-widest animate-pulse">USSD PUSH / PIN Prompt</div>
-                 </div>
-                 <div class="absolute left-[80px] right-[50%] h-px border-t-2 border-dashed border-slate-200"></div>
-                 <div class="absolute left-[80px] w-2 h-2 border-b-2 border-l-2 border-slate-200 rotate-45"></div>
-              </div>
-
-              <!-- Step 4: Callback -->
-              <div class="relative h-8 flex items-center translate-y-4">
-                 <div class="absolute left-[50%] right-[80px] h-px bg-slate-200"></div>
-                 <div class="absolute left-[50%] -translate-y-1/2 translate-x-4 font-black text-[9px] text-indigo-600 bg-white px-2">3. Payment Confirmation</div>
-                 <div class="absolute left-[50%] w-2 h-2 border-b-2 border-l-2 border-slate-200 rotate-45"></div>
-              </div>
-
-              <!-- Step 5: Webhook -->
-              <div class="relative h-8 flex items-center">
-                 <div class="absolute left-[80px] right-[50%] h-px bg-emerald-500/20"></div>
-                 <div class="absolute left-[80px] right-[50%] flex justify-center translate-y-4">
-                    <span class="px-4 py-1.5 bg-emerald-600 text-white text-[8px] font-black rounded-lg shadow-lg">WEBHOOK: NOTIFY_SUCCESS</span>
-                 </div>
-                 <div class="absolute left-[80px] w-2 h-2 border-b-2 border-l-2 border-emerald-300 rotate-45"></div>
-              </div>
-
-           </div>
-
-           <!-- Actor Footers -->
-           <div class="flex justify-between items-center mt-20 relative z-10 px-10">
-              <div class="w-32 h-2 rounded-full bg-slate-100"></div>
-              <div class="w-32 h-2 rounded-full bg-slate-100"></div>
-              <div class="w-32 h-2 rounded-full bg-slate-100"></div>
-           </div>
+        
+        <!-- Interactive Transaction Flow Simulator -->
+        <TransactionFlowSimulator :mode="activeLifecycleTab" />
+        
+        <!-- Additional Information -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8">
+          <div class="p-6 rounded-2xl bg-blue-50 border border-blue-100">
+            <div class="text-2xl mb-3">🔐</div>
+            <h4 class="font-black text-sm text-blue-600 uppercase tracking-widest mb-2">Token Authentication</h4>
+            <p class="text-xs text-slate-600 font-medium">JWT tokens are generated for each session and cached for 55 minutes to optimize API calls.</p>
+          </div>
+          <div class="p-6 rounded-2xl bg-amber-50 border border-amber-100">
+            <div class="text-2xl mb-3">📱</div>
+            <h4 class="font-black text-sm text-amber-600 uppercase tracking-widest mb-2">USSD Prompt</h4>
+            <p class="text-xs text-slate-600 font-medium">Customer receives a popup on their phone to enter PIN - this is the actual payment confirmation step.</p>
+          </div>
+          <div class="p-6 rounded-2xl bg-emerald-50 border border-emerald-100">
+            <div class="text-2xl mb-3">✅</div>
+            <h4 class="font-black text-sm text-emerald-600 uppercase tracking-widest mb-2">Instant Callback</h4>
+            <p class="text-xs text-slate-600 font-medium">Payment status is sent back through the chain, updating your app in real-time.</p>
+          </div>
         </div>
       </section>
 
       <!-- SECTION 10: Callbacks -->
-      <section id="section10" class="space-y-8">
-        <h2 class="text-3xl font-extrabold font-poppins text-slate-900 transition-all duration-700 rounded-[2rem] -mx-8 px-8 py-8" :class="highlightedSection === 'section10' ? 'bg-emerald-50/50 ring-1 ring-emerald-500/20 shadow-xl shadow-emerald-500/5 highlight-pulse' : ''">10. Callbacks / Webhooks</h2>
-        <div class="prose text-slate-600 font-medium">
-           <p>Since the user needs time to type their PIN on their phone, the final result is sent to your server via a Callback. You must set your **Callback URL** in the UmojaPay Dashboard.</p>
+      <section id="section10" class="space-y-8 transition-all duration-700 rounded-[2rem] -mx-8 px-8 py-8" :class="highlightedSection === 'section10' ? 'bg-emerald-50/50 ring-1 ring-emerald-500/20 shadow-xl shadow-emerald-500/5 highlight-pulse' : ''">
+        <h2 class="text-3xl font-black font-poppins text-slate-900">10. Callbacks (Webhooks)</h2>
+        <div class="prose max-w-none text-slate-600 font-medium space-y-4">
+           <p>
+              When a user initiates a payment, they need time to enter their PIN on their phone. This means your application shouldn't wait for the user. Instead, ClickPesa will "call you back" when the payment is successful.
+           </p>
+           <p>
+              This callback is a <strong>POST request</strong> sent to your server. 
+           </p>
         </div>
-        
-        <div class="bg-[#020617] border border-white/5 rounded-3xl overflow-hidden shadow-2xl">
-           <div class="px-8 py-4 bg-white/[0.02] border-b border-white/5 text-[10px] font-black uppercase tracking-widest text-slate-500">Example Payload (JSON)</div>
-           <pre class="p-8 text-[13px] text-indigo-300 font-mono"><code>{
-  "transactionId": "txn_67890",
-  "status": "SUCCESS",
-  "provider": "tigopesa",
-  "reference": "INV-001",
-  "amount": 5000
-}</code></pre>
+
+        <div class="space-y-6">
+           <div class="bg-[#020617] rounded-2xl overflow-hidden shadow-2xl">
+              <div class="px-8 py-4 bg-white/[0.02] border-b border-white/5 flex justify-between items-center text-[10px] font-black uppercase tracking-widest text-slate-500">
+                 <span>Express.js Implementation</span>
+                 <button @click="copyToClipboard('app.post(\'/webhook/payment\', express.json(), (req, res) => {\n  const payment = req.body;\n  \n  if (payment.status === \'SUCCESS\') {\n    console.log(`Payment confirmed for order: ${payment.reference}`);\n    // Update your database here\n  }\n  \n  res.send(\'OK\'); // Always tell ClickPesa you received it\n});', 'wh1')" class="hover:text-white transition-colors">Copy</button>
+              </div>
+              <pre class="p-8 text-[13px] text-blue-300 font-mono overflow-x-auto"><code>const express = require('express');
+const app = express();
+
+<span class="text-gray-500">// Listen for payments from ClickPesa</span>
+app.post('/webhook/payment', express.json(), (req, res) => {
+  const payment = req.body;
+  
+  if (payment.status === 'SUCCESS') {
+    <span class="text-gray-500">// 💰 Money in the bank!</span>
+    console.log(`Payment confirmed for reference: ${payment.reference}`);
+    <span class="text-gray-500">// Update your database (e.g., Order.updateStatus('PAID'))</span>
+  }
+  
+  <span class="text-gray-500">// 1. Always acknowledge receipt within 5 seconds</span>
+  res.status(200).send('OK'); 
+});</code></pre>
+           </div>
+
+           <div class="p-6 rounded-2xl bg-yellow-500/5 border border-yellow-500/10">
+              <h5 class="text-xs font-black text-yellow-600 uppercase tracking-widest mb-2 italic">⚠️ Important Tip</h5>
+              <p class="text-sm font-medium text-slate-600 leading-relaxed">
+                 You need to set this URL in your ClickPesa Dashboard under **Settings → Webhooks**. If you are testing locally, use a tool like **ngrok** to get a public URL.
+              </p>
+           </div>
         </div>
       </section>
 
       <!-- SECTION 11: Error Handling -->
       <section id="section11" class="space-y-8 transition-all duration-700 rounded-[2rem] -mx-8 px-8 py-8" :class="highlightedSection === 'section11' ? 'bg-emerald-50/50 ring-1 ring-emerald-500/20 shadow-xl shadow-emerald-500/5 highlight-pulse' : ''">
-        <h2 class="text-3xl font-extrabold font-poppins text-slate-900">11. Error Handling</h2>
-        <div class="overflow-hidden rounded-3xl border border-slate-100 bg-slate-50 shadow-sm">
-           <table class="w-full text-left text-xs font-bold">
-              <thead class="bg-slate-100 font-black uppercase tracking-widest text-slate-500">
-                 <tr>
-                    <th class="px-8 py-4">Error Code</th>
-                    <th class="px-8 py-4">Solution</th>
-                 </tr>
-              </thead>
-               <tbody class="divide-y divide-slate-100">
-                 <tr v-for="e in [
-                    {c: 'INVALID_PHONE', s: 'Check format (255XXXXXXXXX)'},
-                    {c: 'INVALID_AMOUNT', s: 'Use a positive number > 0'},
-                    {c: 'AUTH_FAILED', s: 'Check your Dashboard API Keys'},
-                    {c: 'PROVIDER_DISABLED', s: 'Enable provider in Dashboard'},
-                 ]" :key="e.c">
-                    <td class="px-8 py-5 text-red-600 font-mono">{{ e.c }}</td>
-                    <td class="px-8 py-5 text-slate-600">{{ e.s }}</td>
-                 </tr>
-              </tbody>
-           </table>
+        <h2 class="text-3xl font-black font-poppins text-slate-900">11. Error Handling</h2>
+        <div class="space-y-6">
+           <div class="overflow-hidden rounded-3xl border border-slate-100 bg-slate-50 shadow-sm">
+              <table class="w-full text-left text-xs font-bold">
+                 <thead class="bg-slate-100 font-black uppercase tracking-widest text-slate-500">
+                    <tr>
+                       <th class="px-8 py-4">Error Code</th>
+                       <th class="px-8 py-4">What it means</th>
+                    </tr>
+                 </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    <tr v-for="e in [
+                       {c: 'INVALID_PHONE', s: 'Phone must be 255XXXXXXXXX format'},
+                       {c: 'INVALID_AMOUNT', s: 'Amount must be positive number'},
+                       {c: 'AUTH_FAILED', s: 'Your API Keys are wrong or expired'},
+                       {c: 'TIMEOUT', s: 'Customer took too long to enter PIN'},
+                    ]" :key="e.c">
+                       <td class="px-8 py-5 text-red-600 font-mono">{{ e.c }}</td>
+                       <td class="px-8 py-5 text-slate-600">{{ e.s }}</td>
+                    </tr>
+                 </tbody>
+              </table>
+           </div>
+           
+           <div class="bg-[#020617] rounded-2xl overflow-hidden shadow-xl">
+              <div class="px-8 py-4 bg-white/[0.02] border-b border-white/5 text-[10px] font-black uppercase tracking-widest text-slate-500">How to catch errors</div>
+              <pre class="p-8 text-[13px] text-blue-300 font-mono overflow-x-auto"><code>try {
+  const result = await umoja.requestPayment({...});
+} catch (error) {
+  <span class="text-gray-500">// Check if phone number was wrong</span>
+  if (error.message.includes('phone')) {
+    alert("Please enter a valid 255 phone number");
+  } else {
+    console.error("Payment failed:", error.message);
+  }
+}</code></pre>
+           </div>
         </div>
       </section>
 
       <!-- SECTION 12: Production -->
       <section id="section12" class="space-y-10 transition-all duration-700 rounded-[3.5rem] -mx-8 px-8 py-8" :class="highlightedSection === 'section12' ? 'bg-emerald-50/50 ring-1 ring-emerald-500/20 shadow-xl shadow-emerald-500/5 highlight-pulse' : ''">
         <div class="p-12 rounded-[3.5rem] bg-gradient-to-br from-indigo-50 to-emerald-50 border border-indigo-100 relative overflow-hidden shadow-xl">
-           <div class="absolute top-0 right-0 p-10"><span class="text-4xl">🚀</span></div>
+           <div class="absolute top-0 right-0 p-10"><span class="text-4xl text-emerald-600 animate-bounce">🚀</span></div>
            <h2 class="text-3xl font-black font-poppins text-slate-900 mb-4">12. Switching to Production</h2>
            <p class="text-lg opacity-80 font-medium mb-8 max-w-2xl">
-              Ready to collect real money? You do **NOT** rewrite your code. Just update your credentials. It's that simple.
+              Switching from Sandbox to Production only requires changing your environment and adding ClickPesa credentials. **Your business logic remains 100% identical.**
            </p>
            
-            <div class="bg-slate-50 rounded-3xl border border-slate-100 overflow-hidden shadow-2xl">
-              <div class="px-8 py-4 bg-slate-100 border-b border-slate-100 text-[10px] font-black uppercase text-emerald-600">Live Config</div>
-              <pre class="p-8 text-[12px] text-emerald-700 font-mono leading-relaxed"><code>const umoja = new UmojaPay({
+           <!-- Language Tabs -->
+           <div class="flex items-center space-x-2 mb-6">
+              <button 
+                v-for="l in ['javascript', 'php', 'python']" 
+                :key="l"
+                @click="activeLang = l"
+                class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all"
+                :class="activeLang === l ? 'bg-indigo-600 text-white' : 'bg-white/50 text-slate-400 hover:text-indigo-600'"
+              >
+                {{ l }}
+              </button>
+           </div>
+
+           <div class="space-y-8">
+              <div class="bg-slate-50 rounded-3xl border border-slate-100 overflow-hidden shadow-2xl transition-all duration-500">
+                <div class="px-8 py-4 bg-slate-100 border-b border-slate-100 text-[10px] font-black uppercase text-indigo-600 flex justify-between">
+                   <span>Production Config ({{ activeLang }})</span>
+                   <span class="opacity-50 italic">zero code changes</span>
+                </div>
+                
+                <!-- JS Production -->
+                <pre v-if="activeLang === 'javascript'" class="p-8 text-[12px] text-indigo-700 font-mono leading-relaxed overflow-x-auto"><code>const umoja = new UmojaPay({
   environment: "production",
-  providers: {
-    mpesa: {
-      consumerKey: process.env.VODACOM_KEY,
-      consumerSecret: process.env.VODACOM_SECRET,
-      shortcode: "123456"
-    },
-    tigopesa: {
-      apiKey: process.env.TIGO_KEY,
-      apiSecret: process.env.TIGO_SECRET
+  gateway: {
+    clickpesa: {
+      apiKey: process.env.CLICK_ID,
+      apiSecret: process.env.CLICK_KEY
     }
   }
 });</code></pre>
-            </div>
-            <p class="mt-8 text-xs font-bold text-emerald-600 italic">Always use .env variables for production secrets!</p>
+
+                <!-- PHP Production -->
+                <pre v-if="activeLang === 'php'" class="p-8 text-[12px] text-indigo-700 font-mono leading-relaxed overflow-x-auto"><code>$umoja = new SDK([
+    'environment' => 'production',
+    'gateway' => [
+        'clickpesa' => [
+            'apiKey' => $_ENV['CLICK_ID'],
+            'apiSecret' => $_ENV['CLICK_KEY']
+        ]
+    ]
+]);</code></pre>
+
+                <!-- Python Production -->
+                <pre v-if="activeLang === 'python'" class="p-8 text-[12px] text-indigo-700 font-mono leading-relaxed overflow-x-auto"><code>umoja = UmojaPay(
+    environment='production',
+    gateway={
+        'clickpesa': {
+            'apiKey': os.getenv('CLICK_ID'),
+            'apiSecret': os.getenv('CLICK_KEY')
+        }
+    }
+)</code></pre>
+              </div>
+              <p class="text-xs font-bold text-emerald-600 italic">Get your live credentials from the ClickPesa Dashboard → API Settings.</p>
+           </div>
         </div>
       </section>
 
@@ -504,16 +894,21 @@ my-project/
 
       <!-- SECTION 15: Security -->
       <section id="section15" class="space-y-8 transition-all duration-700 rounded-[2rem] -mx-8 px-8 py-8" :class="highlightedSection === 'section15' ? 'bg-emerald-50/50 ring-1 ring-emerald-500/20 shadow-xl shadow-emerald-500/5 highlight-pulse' : ''">
-        <h2 class="text-3xl font-extrabold font-poppins text-slate-900">15. Security Best Practices</h2>
+        <h2 class="text-3xl font-extrabold font-poppins text-slate-900">15. Security Best Practices 🔒</h2>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div v-for="s in [
-              'Never commit your secrets to GitHub',
-              'Always use .env for production keys',
-              'Rotate your API keys every few months',
-              'Use HTTPS for your callback URL'
-            ]" :key="s" class="p-6 rounded-2xl bg-white border border-slate-100 flex items-start space-x-3 shadow-md hover:border-emerald-500/20 transition-colors">
-              <span class="text-emerald-600">🔒</span>
-              <span class="text-sm font-bold text-slate-600">{{ s }}</span>
+              {t: 'Hide Secrets', d: 'Never commit .env files to GitHub. Use .gitignore immediately.'},
+              {t: 'Use HTTPS', d: 'Production webhooks require SSL. Use Let\'s Encrypt for free certificates.'},
+              {t: 'Verify Callbacks', d: 'Always verify checksums or signatures in your webhook logic.'},
+              {t: 'Server-Side Only', d: 'Never put API keys in your React/Vue/Frontend code.'},
+              {t: 'Amount Validation', d: 'Always check if the callback amount matches your order total.'},
+              {t: 'Key Rotation', d: 'Change your API secrets every 6 months for better safety.'}
+            ]" :key="s.t" class="p-6 rounded-2xl bg-white border border-slate-100 flex flex-col items-start space-y-2 shadow-md hover:border-emerald-500/20 transition-all hover:-translate-y-1">
+              <div class="flex items-center space-x-2 text-emerald-600">
+                 <span class="text-lg">🛡️</span>
+                 <span class="text-sm font-black uppercase tracking-tight">{{ s.t }}</span>
+              </div>
+              <span class="text-xs font-bold text-slate-500 leading-relaxed">{{ s.d }}</span>
             </div>
         </div>
       </section>
@@ -548,6 +943,49 @@ my-project/
               <div class="absolute left-[-30px] top-1.5 w-3 h-3 rounded-full bg-emerald-600 border-4 border-white"></div>
               <p class="text-sm font-bold text-slate-600 pl-4">{{ s }}</p>
             </div>
+        </div>
+      </section>
+
+      <!-- SECTION 19: Troubleshooting -->
+      <section id="section19" class="space-y-8 transition-all duration-700 rounded-[2rem] -mx-8 px-8 py-12" :class="highlightedSection === 'section19' ? 'bg-red-50/50 ring-1 ring-red-500/20 shadow-xl shadow-red-500/5 highlight-pulse' : ''">
+        <h2 class="text-3xl font-black font-poppins text-slate-900">19. Troubleshooting 🔧</h2>
+        <div class="grid grid-cols-1 gap-6">
+           <div v-for="t in [
+             {i: '❓', q: 'Payment stays PENDING forever', a: 'This usually means the customer didn\'t enter their PIN or the webhook failed to reach your server. Check your callback logs.'},
+             {i: '❓', q: 'I get 401 Unauthorized', a: 'Double check your API Key and Secret. Make sure you aren\'t using Sandbox keys in Production environment.'},
+             {i: '❓', q: 'The phone doesn\'t show USSD prompt', a: 'Ensure the phone has a signal and the number is active. In Sandbox, use any active Vodacom/Tigo number.'},
+           ]" :key="t.q" class="p-8 rounded-3xl bg-white border border-slate-100 shadow-sm flex space-x-6">
+              <span class="text-2xl pt-1">{{ t.i }}</span>
+              <div>
+                 <h5 class="font-black text-slate-900 mb-2">{{ t.q }}</h5>
+                 <p class="text-sm font-medium text-slate-600 leading-relaxed">{{ t.a }}</p>
+              </div>
+           </div>
+        </div>
+      </section>
+
+      <!-- SECTION 20: Real-World Examples -->
+      <section id="section20" class="space-y-10 transition-all duration-700 rounded-[2.5rem] -mx-8 px-8 py-12" :class="highlightedSection === 'section20' ? 'bg-indigo-50/50 ring-1 ring-indigo-500/20 shadow-xl shadow-indigo-500/5 highlight-pulse' : ''">
+        <h2 class="text-3xl font-black font-poppins text-slate-900">20. Real-World Examples 💼</h2>
+        <div class="space-y-12">
+           <div class="space-y-4">
+              <h4 class="text-xs font-black uppercase tracking-widest text-indigo-500">Example A: E-Commerce Checkout</h4>
+              <div class="bg-[#020617] rounded-3xl overflow-hidden shadow-2xl">
+                 <pre class="p-8 text-[12px] text-blue-300 font-mono overflow-x-auto"><code>async function checkout(cart, phone) {
+  <span class="text-gray-500">// 1. Calculate total from cart</span>
+  const total = cart.reduce((s, item) => s + item.price, 0);
+  
+  <span class="text-gray-500">// 2. Request payment</span>
+  const res = await umoja.requestPayment({
+    phone: phone,
+    amount: total,
+    reference: "ORDER_" + Date.now()
+  });
+  
+  return { message: "Check your phone for PIN prompt!", id: res.transactionId };
+}</code></pre>
+              </div>
+           </div>
         </div>
       </section>
 
