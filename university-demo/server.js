@@ -121,6 +121,48 @@ app.post('/pay', async (req, res) => {
     }
 });
 
+// 3.5 Process Payment (AJAX)
+app.post('/pay-ajax', async (req, res) => {
+    let { courseId, phone, studentName, provider } = req.body;
+
+    if (phone.startsWith('0')) {
+        phone = '255' + phone.substring(1);
+    }
+
+    const db = await getDb();
+    const course = await db.get('SELECT * FROM courses WHERE id = ?', courseId);
+    if (!course) return res.json({ success: false, error: "Course not found" });
+
+    const orderId = `UNI-${Date.now()}`;
+    await db.run(
+        'INSERT INTO enrollments (order_id, student_name, course_id, phone, status) VALUES (?, ?, ?, ?, ?)',
+        orderId, studentName, courseId, phone, 'PENDING'
+    );
+
+    try {
+        if (!tzPay) throw new Error("TzPay not configured");
+
+        const payment = await tzPay.requestPayment({
+            provider: provider,
+            phone: phone,
+            amount: course.price,
+            reference: orderId
+        });
+
+        console.log(`[University] AJAX Payment initiated for ${studentName} (${phone}) via ${provider}`);
+        res.json({ 
+            success: true, 
+            orderId, 
+            amount: course.price, 
+            courseName: course.name 
+        });
+
+    } catch (e) {
+        console.error(e);
+        res.json({ success: false, error: e.message });
+    }
+});
+
 // 4. Enrollment Status Page
 app.get('/status/:orderId', async (req, res) => {
     const db = await getDb();
@@ -132,6 +174,17 @@ app.get('/status/:orderId', async (req, res) => {
         req.params.orderId
     );
     res.render('status', { enrollment });
+});
+
+// 4.5 Enrollment Status Polling (JSON)
+app.get('/status-json/:orderId', async (req, res) => {
+    const db = await getDb();
+    const enrollment = await db.get(
+        'SELECT status FROM enrollments WHERE order_id = ?',
+        req.params.orderId
+    );
+    if (!enrollment) return res.status(404).json({ error: 'Not found' });
+    res.json({ status: enrollment.status });
 });
 
 // 5. Webhook Handler (THE CRITICAL PART)

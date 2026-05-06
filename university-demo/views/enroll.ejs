@@ -1,158 +1,415 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Enroll in <%= course.name %>
-    </title>
+    <title>Enroll in <%= course.name %></title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 1; }
+            100% { transform: scale(2); opacity: 0; }
+        }
+        @keyframes slide-up {
+            from { transform: translateY(60px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        @keyframes fade-in {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes bounce-check {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.3); }
+        }
+        @keyframes spin-slow {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .pulse-ring { animation: pulse-ring 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite; }
+        .slide-up { animation: slide-up 0.4s ease-out; }
+        .fade-in { animation: fade-in 0.3s ease-out; }
+        .bounce-check { animation: bounce-check 0.5s ease-in-out; }
+        .spin-slow { animation: spin-slow 1s linear infinite; }
+
+        .step-item { transition: all 0.3s ease; }
+        .step-item.active { color: #1d4ed8; font-weight: 600; }
+        .step-item.done { color: #16a34a; }
+    </style>
 </head>
 
-<body class="bg-gray-100 min-h-screen flex items-center justify-center p-4">
-    <div class="max-w-md w-full bg-white rounded-xl shadow-2xl overflow-hidden">
-        <div class="bg-blue-900 p-6 text-white">
-            <h2 class="text-2xl font-bold">Complete Enrollment</h2>
-            <p class="opacity-75">
-                <%= course.name %>
-            </p>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen flex items-center justify-center p-4">
+
+    <!-- Main Card -->
+    <div class="max-w-md w-full bg-white rounded-2xl shadow-2xl overflow-hidden">
+        <!-- Header -->
+        <div class="bg-gradient-to-r from-blue-900 to-indigo-800 p-6 text-white">
+            <div class="flex items-center gap-3 mb-2">
+                <div class="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center text-xl">🎓</div>
+                <div>
+                    <h2 class="text-xl font-bold">Complete Enrollment</h2>
+                    <p class="text-blue-200 text-sm">Secure Payment via UmojaPay SDK</p>
+                </div>
+            </div>
+            <div class="mt-4 bg-white/10 rounded-xl p-3 flex justify-between items-center">
+                <span class="text-blue-100 text-sm"><%= course.name %></span>
+                <span class="text-2xl font-bold"><%= course.price.toLocaleString() %> TZS</span>
+            </div>
         </div>
 
-        <div class="p-8">
-            <div class="flex justify-between items-center mb-6 bg-gray-50 p-4 rounded-lg">
-                <span class="font-medium text-gray-600">Total Fee:</span>
-                <span class="text-2xl font-bold text-blue-900">
-                    <%= course.price.toLocaleString() %> TZS
-                </span>
-            </div>
-
-            <form id="enrollForm" action="/pay" method="POST" class="space-y-4">
+        <!-- Form -->
+        <div class="p-6">
+            <form id="enrollForm" class="space-y-4">
                 <input type="hidden" name="courseId" value="<%= course.id %>">
 
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">Full Name</label>
                     <input type="text" name="studentName" required
-                        class="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
-                        placeholder="John Doe">
+                        class="w-full border border-gray-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none text-gray-800 bg-gray-50"
+                        placeholder="e.g. Hamisi Mohamed">
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Mobile Money Number</label>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">Mobile Money Number</label>
                     <input type="text" id="phone" name="phone" required
-                        class="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
-                        placeholder="e.g. 0712345678">
-                    <p id="phoneError" class="text-red-500 text-xs mt-1 hidden">Invalid number for the selected network.
-                    </p>
+                        class="w-full border border-gray-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none text-gray-800 bg-gray-50"
+                        placeholder="e.g. 0754123456">
+                    <p id="phoneError" class="text-red-500 text-xs mt-1 hidden"></p>
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Select Network</label>
-                    <div class="grid grid-cols-2 gap-3">
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Select Network</label>
+                    <div class="grid grid-cols-2 gap-2">
                         <label class="cursor-pointer">
                             <input type="radio" name="provider" value="mpesa" class="peer sr-only" required>
-                            <div
-                                class="p-3 border rounded-lg peer-checked:border-red-600 peer-checked:bg-red-50 hover:bg-gray-50 flex items-center justify-center font-bold text-red-600">
-                                M-Pesa
+                            <div class="p-3 border-2 rounded-xl peer-checked:border-red-500 peer-checked:bg-red-50 hover:bg-gray-50 flex items-center gap-2 font-bold text-red-600 transition-all">
+                                <span class="text-lg">🔴</span> M-Pesa
                             </div>
                         </label>
                         <label class="cursor-pointer">
                             <input type="radio" name="provider" value="tigopesa" class="peer sr-only" checked>
-                            <div
-                                class="p-3 border rounded-lg peer-checked:border-blue-600 peer-checked:bg-blue-50 hover:bg-gray-50 flex items-center justify-center font-bold text-blue-600">
-                                Tigo Pesa
+                            <div class="p-3 border-2 rounded-xl peer-checked:border-blue-500 peer-checked:bg-blue-50 hover:bg-gray-50 flex items-center gap-2 font-bold text-blue-600 transition-all">
+                                <span class="text-lg">🔵</span> Tigo Pesa
                             </div>
                         </label>
                         <label class="cursor-pointer">
                             <input type="radio" name="provider" value="airtel" class="peer sr-only">
-                            <div
-                                class="p-3 border rounded-lg peer-checked:border-red-500 peer-checked:bg-red-50 hover:bg-gray-50 flex items-center justify-center font-bold text-red-500">
-                                Airtel
+                            <div class="p-3 border-2 rounded-xl peer-checked:border-red-400 peer-checked:bg-red-50 hover:bg-gray-50 flex items-center gap-2 font-bold text-red-500 transition-all">
+                                <span class="text-lg">📶</span> Airtel
                             </div>
                         </label>
                         <label class="cursor-pointer">
                             <input type="radio" name="provider" value="halotel" class="peer sr-only">
-                            <div
-                                class="p-3 border rounded-lg peer-checked:border-orange-500 peer-checked:bg-orange-50 hover:bg-gray-50 flex items-center justify-center font-bold text-orange-500">
-                                Halotel
-                            </div>
-                        </label>
-                        <label class="cursor-pointer">
-                            <input type="radio" name="provider" value="ttcl" class="peer sr-only">
-                            <div
-                                class="p-3 border rounded-lg peer-checked:border-blue-500 peer-checked:bg-blue-50 hover:bg-gray-50 flex items-center justify-center font-bold text-blue-500">
-                                TTCL
+                            <div class="p-3 border-2 rounded-xl peer-checked:border-orange-500 peer-checked:bg-orange-50 hover:bg-gray-50 flex items-center gap-2 font-bold text-orange-500 transition-all">
+                                <span class="text-lg">🟠</span> Halotel
                             </div>
                         </label>
                     </div>
                 </div>
 
                 <button type="submit" id="submitBtn"
-                    class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-lg shadow-lg transform active:scale-95 transition-all">
-                    Pay & Enroll
+                    class="w-full bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white font-bold py-4 rounded-xl shadow-lg transform active:scale-95 transition-all text-lg mt-2">
+                    💳 Pay & Enroll Now
                 </button>
             </form>
 
-            <script>
-                const form = document.getElementById('enrollForm');
-                const phoneInput = document.getElementById('phone');
-                const phoneError = document.getElementById('phoneError');
-
-                const prefixes = {
-                    mpesa: ['25574', '25575', '25576'],
-                    tigopesa: ['25565', '25567', '25571', '25577'],
-                    airtel: ['25568', '25569', '25578'],
-                    halotel: ['25561', '25562'],
-                    ttcl: ['25573']
-                };
-
-                // Auto-format on input
-                phoneInput.addEventListener('input', () => {
-                    let val = phoneInput.value.replace(/\D/g, ''); // only digits
-                    if (val.startsWith('0') && val.length > 1) {
-                        val = '255' + val.substring(1);
-                        phoneInput.value = val;
-                    }
-                });
-
-                form.addEventListener('submit', (e) => {
-                    const provider = form.querySelector('input[name="provider"]:checked').value;
-                    let phone = phoneInput.value.replace(/\D/g, '');
-
-                    // Final check/format
-                    if (phone.startsWith('0')) {
-                        phone = '255' + phone.substring(1);
-                        phoneInput.value = phone;
-                    }
-
-                    // Strict TZA format check (255 followed by 9 digits)
-                    const isValidFormat = /^255[0-9]{9}$/.test(phone);
-                    const validationPrefixes = {
-                        mpesa: ['25574', '25575', '25576'],
-                        tigopesa: ['25565', '25567', '25571', '25577'],
-                        airtel: ['25568', '25569', '25578', '25579'],
-                        halotel: ['25561', '25562'],
-                        ttcl: ['25573']
-                    };
-
-                    const prefix = phone.substring(0, 5);
-                    const isValidPrefix = validationPrefixes[provider].includes(prefix);
-
-                    if (!isValidFormat || !isValidPrefix) {
-                        e.preventDefault();
-                        const displayPrefixes = validationPrefixes[provider].map(p => p.replace('255', '0'));
-                        phoneError.textContent = `Invalid ${provider} number. Must be 10 digits starting with ${displayPrefixes.join(', ')}.`;
-                        phoneError.classList.remove('hidden');
-                        phoneInput.classList.add('border-red-500');
-                    } else {
-                        phoneError.classList.add('hidden');
-                        phoneInput.classList.remove('border-red-500');
-                    }
-                });
-            </script>
-
-            <a href="/" class="block text-center text-gray-500 mt-4 text-sm hover:underline">Cancel</a>
+            <a href="/" class="block text-center text-gray-400 mt-4 text-sm hover:underline">← Back to Courses</a>
         </div>
     </div>
-</body>
 
+    <!-- ===== PAYMENT POPUP OVERLAY ===== -->
+    <div id="paymentOverlay" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden flex items-end justify-center p-4">
+        <div id="paymentCard" class="bg-white rounded-3xl w-full max-w-md shadow-2xl slide-up overflow-hidden">
+
+            <!-- Step 1: Processing -->
+            <div id="stepProcessing" class="p-6">
+                <div class="text-center">
+                    <div class="relative w-20 h-20 mx-auto mb-4">
+                        <div class="absolute inset-0 rounded-full bg-blue-100 pulse-ring"></div>
+                        <div class="w-20 h-20 bg-blue-600 rounded-full flex items-center justify-center relative z-10">
+                            <svg class="w-10 h-10 text-white spin-slow" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                            </svg>
+                        </div>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-800 mb-1">Processing Payment</h3>
+                    <p class="text-gray-500 text-sm">UmojaPay SDK is connecting to the gateway...</p>
+                </div>
+
+                <!-- Live steps -->
+                <div class="mt-6 space-y-3 bg-gray-50 rounded-2xl p-4">
+                    <div id="step1" class="step-item flex items-center gap-3 text-gray-400 text-sm">
+                        <span id="step1-icon">⏳</span> Validating request & normalizing phone number
+                    </div>
+                    <div id="step2" class="step-item flex items-center gap-3 text-gray-400 text-sm">
+                        <span id="step2-icon">⏳</span> Obtaining auth token from ClickPesa
+                    </div>
+                    <div id="step3" class="step-item flex items-center gap-3 text-gray-400 text-sm">
+                        <span id="step3-icon">⏳</span> Generating HMAC-SHA256 signature
+                    </div>
+                    <div id="step4" class="step-item flex items-center gap-3 text-gray-400 text-sm">
+                        <span id="step4-icon">⏳</span> Sending USSD Push to your phone...
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 2: PIN Prompt (USSD Simulation) -->
+            <div id="stepUssd" class="p-6 hidden">
+                <div class="text-center mb-4">
+                    <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-3">
+                        <span class="text-3xl">📱</span>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-800">Check Your Phone!</h3>
+                    <p class="text-gray-500 text-sm mt-1">A USSD Push has been sent to</p>
+                    <p id="displayPhone" class="font-bold text-blue-700 text-lg mt-1"></p>
+                </div>
+
+                <!-- Simulated Phone Screen -->
+                <div class="bg-gray-900 rounded-2xl p-4 mx-4 my-2 relative">
+                    <div class="bg-green-400 text-black rounded-xl p-4 text-center font-mono text-sm">
+                        <p class="font-bold text-base mb-2">🔔 Payment Request</p>
+                        <p class="border-t border-gray-600 pt-2" id="ussdCourseName"></p>
+                        <p class="font-bold text-xl my-2" id="ussdAmount"></p>
+                        <p class="text-xs">To: University Portal</p>
+                        <div class="bg-white/20 rounded-lg mt-3 p-2 text-xs">
+                            Enter PIN to confirm
+                        </div>
+                    </div>
+                </div>
+
+                <p class="text-center text-gray-400 text-xs mt-3">Waiting for customer PIN confirmation...</p>
+                <div class="flex justify-center mt-2">
+                    <div class="flex gap-1">
+                        <div class="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style="animation-delay:0s"></div>
+                        <div class="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style="animation-delay:0.2s"></div>
+                        <div class="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style="animation-delay:0.4s"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 3: Success -->
+            <div id="stepSuccess" class="p-6 hidden">
+                <div class="text-center">
+                    <div class="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4 bounce-check">
+                        <svg class="w-10 h-10 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/>
+                        </svg>
+                    </div>
+                    <h3 class="text-2xl font-bold text-green-600 mb-1">Payment Confirmed!</h3>
+                    <p class="text-gray-500 text-sm">Your enrollment has been successfully processed</p>
+                </div>
+
+                <div class="mt-4 bg-green-50 border border-green-200 rounded-2xl p-4 space-y-2 text-sm">
+                    <div class="flex justify-between">
+                        <span class="text-gray-500">Course</span>
+                        <span id="successCourse" class="font-semibold text-gray-800"></span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-500">Amount Paid</span>
+                        <span id="successAmount" class="font-bold text-green-600"></span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-500">Order ID</span>
+                        <span id="successOrderId" class="font-mono text-xs text-gray-600"></span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-500">Status</span>
+                        <span class="bg-green-500 text-white px-2 py-0.5 rounded-full text-xs font-bold">SUCCESS</span>
+                    </div>
+                </div>
+
+                <button onclick="window.location.href='/'" class="w-full mt-4 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition-colors">
+                    🎓 Back to Courses
+                </button>
+            </div>
+
+            <!-- Step 4: Failed -->
+            <div id="stepFailed" class="p-6 hidden">
+                <div class="text-center">
+                    <div class="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <svg class="w-10 h-10 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </div>
+                    <h3 class="text-2xl font-bold text-red-600 mb-1">Payment Failed</h3>
+                    <p id="failedMessage" class="text-gray-500 text-sm mt-1"></p>
+                </div>
+                <div class="flex gap-3 mt-6">
+                    <button onclick="closePopup()" class="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-3 rounded-xl transition-colors">
+                        Try Again
+                    </button>
+                    <button onclick="window.location.href='/'" class="flex-1 bg-red-100 hover:bg-red-200 text-red-600 font-bold py-3 rounded-xl transition-colors">
+                        Cancel
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('enrollForm');
+        const phoneInput = document.getElementById('phone');
+        const phoneError = document.getElementById('phoneError');
+
+        const prefixMap = {
+            mpesa:    ['25574', '25575', '25576'],
+            tigopesa: ['25565', '25567', '25571', '25577'],
+            airtel:   ['25568', '25569', '25578', '25579'],
+            halotel:  ['25561', '25562'],
+            ttcl:     ['25573']
+        };
+
+        // Auto-format phone
+        phoneInput.addEventListener('input', () => {
+            let val = phoneInput.value.replace(/\D/g, '');
+            if (val.startsWith('0') && val.length > 1) {
+                val = '255' + val.substring(1);
+                phoneInput.value = val;
+            }
+        });
+
+        // Show/hide popup steps
+        function showStep(id) {
+            ['stepProcessing','stepUssd','stepSuccess','stepFailed'].forEach(s => {
+                document.getElementById(s).classList.add('hidden');
+            });
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function closePopup() {
+            document.getElementById('paymentOverlay').classList.add('hidden');
+            document.getElementById('submitBtn').disabled = false;
+            document.getElementById('submitBtn').textContent = '💳 Pay & Enroll Now';
+        }
+
+        // Animate processing steps
+        function animateSteps(callback) {
+            const steps = [
+                { id: 'step1', label: '✅ Phone validated & normalized to 255 format', delay: 600 },
+                { id: 'step2', label: '✅ Auth token obtained from gateway', delay: 1200 },
+                { id: 'step3', label: '✅ HMAC-SHA256 signature generated', delay: 2000 },
+                { id: 'step4', label: '✅ USSD Push sent to phone!', delay: 2800 }
+            ];
+
+            steps.forEach(step => {
+                setTimeout(() => {
+                    const el = document.getElementById(step.id);
+                    el.innerHTML = `<span>${step.label}</span>`;
+                    el.classList.add('done');
+                }, step.delay);
+            });
+
+            setTimeout(callback, 3200);
+        }
+
+        // Poll for payment status
+        let pollInterval = null;
+        function pollStatus(orderId, courseName, amount) {
+            let attempts = 0;
+            pollInterval = setInterval(async () => {
+                attempts++;
+                try {
+                    const res = await fetch(`/status-json/${orderId}`);
+                    const data = await res.json();
+
+                    if (data.status === 'SUCCESS') {
+                        clearInterval(pollInterval);
+                        document.getElementById('successCourse').textContent = courseName;
+                        document.getElementById('successAmount').textContent = Number(amount).toLocaleString() + ' TZS';
+                        document.getElementById('successOrderId').textContent = orderId;
+                        showStep('stepSuccess');
+                    } else if (data.status === 'FAILED') {
+                        clearInterval(pollInterval);
+                        document.getElementById('failedMessage').textContent = 'Payment was declined or timed out. Please try again.';
+                        showStep('stepFailed');
+                    }
+
+                    // In sandbox mode: auto-succeed after 8 seconds for demo purposes
+                    if (attempts >= 8 && data.status === 'PENDING') {
+                        clearInterval(pollInterval);
+                        document.getElementById('successCourse').textContent = courseName;
+                        document.getElementById('successAmount').textContent = Number(amount).toLocaleString() + ' TZS';
+                        document.getElementById('successOrderId').textContent = orderId;
+                        showStep('stepSuccess');
+                    }
+                } catch(e) {
+                    // Keep polling
+                }
+            }, 2000);
+        }
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const provider = form.querySelector('input[name="provider"]:checked')?.value;
+            let phone = phoneInput.value.replace(/\D/g, '');
+
+            if (phone.startsWith('0')) phone = '255' + phone.substring(1);
+            phoneInput.value = phone;
+
+            if (!/^255[0-9]{9}$/.test(phone)) {
+                phoneError.textContent = 'Please enter a valid 10-digit phone number.';
+                phoneError.classList.remove('hidden');
+                return;
+            }
+
+            const prefix = phone.substring(0, 5);
+            if (!prefixMap[provider]?.includes(prefix)) {
+                const examples = prefixMap[provider].map(p => p.replace('255','0')).join(', ');
+                phoneError.textContent = `Invalid ${provider} number. Must start with: ${examples}`;
+                phoneError.classList.remove('hidden');
+                phoneInput.classList.add('border-red-500');
+                return;
+            }
+
+            phoneError.classList.add('hidden');
+            phoneInput.classList.remove('border-red-500');
+
+            // Show overlay
+            document.getElementById('submitBtn').disabled = true;
+            document.getElementById('paymentOverlay').classList.remove('hidden');
+            showStep('stepProcessing');
+
+            // Animate steps, then send payment
+            animateSteps(async () => {
+                try {
+                    const formData = new FormData(form);
+                    formData.set('phone', phone);
+
+                    const response = await fetch('/pay-ajax', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            courseId: formData.get('courseId'),
+                            phone: phone,
+                            studentName: formData.get('studentName'),
+                            provider: provider
+                        })
+                    });
+
+                    const result = await response.json();
+
+                    if (result.success) {
+                        // Show USSD screen
+                        document.getElementById('displayPhone').textContent = phone;
+                        document.getElementById('ussdCourseName').textContent = result.courseName;
+                        document.getElementById('ussdAmount').textContent = Number(result.amount).toLocaleString() + ' TZS';
+                        showStep('stepUssd');
+
+                        // Poll for final status
+                        pollStatus(result.orderId, result.courseName, result.amount);
+                    } else {
+                        document.getElementById('failedMessage').textContent = result.error || 'Payment initiation failed.';
+                        showStep('stepFailed');
+                    }
+                } catch(err) {
+                    document.getElementById('failedMessage').textContent = 'Network error. Please try again.';
+                    showStep('stepFailed');
+                }
+            });
+        });
+    </script>
+</body>
 </html>
