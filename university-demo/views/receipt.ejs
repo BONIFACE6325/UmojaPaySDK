@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admission Letter & Receipt - University Portal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @media print {
+            .no-print { display: none; }
+            body { background: white; }
+            .print-border { border: 2px solid #e2e8f0; }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen py-12 px-4">
+    <div class="max-w-3xl mx-auto bg-white shadow-2xl rounded-[2.5rem] overflow-hidden border-4 border-indigo-900/5 print-border">
+        
+        <!-- University Header -->
+        <div class="bg-indigo-950 p-10 text-white flex justify-between items-center">
+            <div class="flex items-center gap-4">
+                <div class="w-16 h-16 bg-white/10 rounded-2xl flex items-center justify-center text-3xl">🎓</div>
+                <div>
+                    <h1 class="text-2xl font-black tracking-tight">University Demo Portal</h1>
+                    <p class="text-indigo-400 text-xs font-bold uppercase tracking-widest">Office of the Registrar</p>
+                </div>
+            </div>
+            <div class="text-right hidden sm:block">
+                <div class="text-indigo-500 font-black text-xs uppercase tracking-widest mb-1">Receipt ID</div>
+                <div class="font-mono text-sm"><%= enrollment.order_id %></div>
+            </div>
+        </div>
+
+        <div class="p-10 space-y-10">
+            <!-- Admission Letter Text -->
+            <div class="space-y-4">
+                <div class="flex justify-between items-end border-b border-slate-100 pb-4">
+                    <h2 class="text-xl font-black text-slate-900">Provisional Admission Letter</h2>
+                    <span class="text-slate-400 text-xs font-bold font-mono"><%= new Date().toLocaleDateString() %></span>
+                </div>
+                
+                <p class="text-slate-600 leading-relaxed">
+                    Dear <strong><%= enrollment.student_name %></strong>,<br><br>
+                    We are pleased to inform you that following your successful payment, you have been provisionally enrolled for the 
+                    <strong><%= enrollment.course_name %></strong> course at our institution.
+                </p>
+
+                <div class="grid grid-cols-2 gap-8 bg-slate-50 p-6 rounded-3xl">
+                    <div>
+                        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Course Duration</p>
+                        <p class="text-slate-900 font-bold"><%= enrollment.duration %></p>
+                    </div>
+                    <div>
+                        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Enrollment Status</p>
+                        <p class="text-emerald-600 font-black uppercase text-sm flex items-center gap-1">
+                            <span class="w-2 h-2 bg-emerald-500 rounded-full"></span> Confirmed
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Payment Details -->
+            <div class="space-y-4 pt-6">
+                <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Payment Confirmation (via UmojaPay)</h3>
+                <div class="border-2 border-slate-100 rounded-3xl overflow-hidden">
+                    <table class="w-full text-sm">
+                        <tr class="border-b border-slate-50">
+                            <td class="px-6 py-4 text-slate-500">Transaction Reference</td>
+                            <td class="px-6 py-4 font-mono font-bold text-slate-900 text-right"><%= enrollment.order_id %></td>
+                        </tr>
+                        <tr class="border-b border-slate-50">
+                            <td class="px-6 py-4 text-slate-500">Payment Method</td>
+                            <td class="px-6 py-4 font-bold text-slate-900 text-right uppercase">Mobile Money</td>
+                        </tr>
+                        <tr class="bg-slate-50/50">
+                            <td class="px-6 py-6 text-slate-900 font-black text-lg">Total Paid</td>
+                            <td class="px-6 py-6 text-indigo-600 font-black text-2xl text-right font-mono"><%= enrollment.price.toLocaleString() %> TZS</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Footer/Seal -->
+            <div class="flex justify-between items-center pt-8 border-t border-slate-100">
+                <div class="text-[10px] text-slate-400 font-medium italic">
+                    This is an electronically generated document.<br>No physical signature required.
+                </div>
+                <div class="w-24 h-24 bg-indigo-50 rounded-full flex items-center justify-center border-4 border-white shadow-inner">
+                    <div class="text-[8px] text-indigo-300 font-black uppercase text-center leading-none">Official<br>Admission<br>Seal</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Print Action -->
+    <div class="max-w-3xl mx-auto mt-8 flex justify-center no-print">
+        <button onclick="window.print()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 px-10 rounded-2xl shadow-xl shadow-indigo-500/20 flex items-center gap-3 transition-all transform active:scale-95">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+            Print Admission Letter
+        </button>
+    </div>
+    <div class="text-center mt-6 no-print">
+        <a href="/" class="text-slate-400 hover:text-slate-900 font-bold text-sm underline">Back to Portal Home</a>
+    </div>
+</body>
+</html>

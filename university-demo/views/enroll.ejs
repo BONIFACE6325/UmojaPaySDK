@@ -63,18 +63,18 @@
                 <input type="hidden" name="courseId" value="<%= course.id %>">
 
                 <div>
-                    <label class="block text-sm font-semibold text-gray-700 mb-1">Full Name</label>
-                    <input type="text" name="studentName" required
-                        class="w-full border border-gray-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none text-gray-800 bg-gray-50"
-                        placeholder="e.g. Hamisi Mohamed">
-                </div>
-
-                <div>
                     <label class="block text-sm font-semibold text-gray-700 mb-1">Mobile Money Number</label>
                     <input type="text" id="phone" name="phone" required
                         class="w-full border border-gray-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none text-gray-800 bg-gray-50"
                         placeholder="e.g. 0754123456">
-                    <p id="phoneError" class="text-red-500 text-xs mt-1 hidden"></p>
+                    <p id="phoneError" class="text-red-500 text-[10px] mt-1 font-bold uppercase tracking-tight hidden"></p>
+                </div>
+
+                <div class="bg-amber-50 p-3 rounded-xl border border-amber-100 flex items-center gap-3">
+                    <span class="text-xl">ℹ️</span>
+                    <p class="text-[10px] text-amber-700 font-bold leading-tight">
+                        Your official name will be automatically fetched from your Mobile Money provider after payment confirmation.
+                    </p>
                 </div>
 
                 <div>
@@ -186,6 +186,12 @@
                         <div class="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style="animation-delay:0.4s"></div>
                     </div>
                 </div>
+
+                <div class="mt-8 pt-4 border-t border-slate-100">
+                    <button id="cancelPollingBtn" class="w-full text-slate-400 hover:text-slate-600 font-bold text-xs uppercase tracking-widest transition-colors">
+                        Cancel & Check Status Later
+                    </button>
+                </div>
             </div>
 
             <!-- Step 3: Success -->
@@ -201,6 +207,10 @@
                 </div>
 
                 <div class="mt-4 bg-green-50 border border-green-200 rounded-2xl p-4 space-y-2 text-sm">
+                    <div class="flex justify-between">
+                        <span class="text-gray-500">Student Name</span>
+                        <span id="successStudentName" class="font-black text-slate-900"></span>
+                    </div>
                     <div class="flex justify-between">
                         <span class="text-gray-500">Course</span>
                         <span id="successCourse" class="font-semibold text-gray-800"></span>
@@ -219,8 +229,13 @@
                     </div>
                 </div>
 
-                <button onclick="window.location.href='/'" class="w-full mt-4 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition-colors">
-                    🎓 Back to Courses
+                <button id="downloadReceiptBtn" class="w-full mt-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 rounded-xl shadow-lg transition-all flex items-center justify-center gap-3">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                    Download Admission Letter
+                </button>
+
+                <button onclick="window.location.href='/'" class="w-full mt-3 text-slate-400 hover:text-slate-900 font-bold py-2 rounded-xl transition-colors text-sm">
+                    Back to Courses
                 </button>
             </div>
 
@@ -261,12 +276,42 @@
             ttcl:     ['25573']
         };
 
-        // Auto-format phone
-        phoneInput.addEventListener('input', () => {
+        const nameSection = document.getElementById('nameSection');
+        const studentNameInput = document.getElementById('studentName');
+        const kycLoader = document.getElementById('kycLoader');
+
+        // Simulated KYC Database (Majina ya mfano kwa namba za test)
+        const mockKyc = {
+            '255714542241': 'Boniface Eliah Gwakila',
+            '255754123456': 'John Doe Mpesa',
+            '255655112233': 'Sarah Tigo User',
+            '255688990011': 'Amina Airtel Customer'
+        };
+
+        // Auto-format & KYC Lookup
+        phoneInput.addEventListener('input', async () => {
             let val = phoneInput.value.replace(/\D/g, '');
             if (val.startsWith('0') && val.length > 1) {
                 val = '255' + val.substring(1);
                 phoneInput.value = val;
+            }
+
+            if (val.length === 12) {
+                // Trigger KYC Simulation
+                kycLoader.classList.remove('hidden');
+                nameSection.classList.add('hidden');
+                
+                setTimeout(() => {
+                    kycLoader.classList.add('hidden');
+                    nameSection.classList.remove('hidden');
+                    
+                    // Kama namba haipo, toa jina la "Valued Customer"
+                    const detectedName = mockKyc[val] || 'Valued Mobile Money Customer';
+                    studentNameInput.value = detectedName;
+                }, 1200);
+            } else {
+                nameSection.classList.add('hidden');
+                kycLoader.classList.add('hidden');
             }
         });
 
@@ -316,28 +361,31 @@
 
                     if (data.status === 'SUCCESS') {
                         clearInterval(pollInterval);
+                        document.getElementById('successStudentName').textContent = data.studentName || 'Official Mobile Money User';
                         document.getElementById('successCourse').textContent = courseName;
                         document.getElementById('successAmount').textContent = Number(amount).toLocaleString() + ' TZS';
                         document.getElementById('successOrderId').textContent = orderId;
+                        
+                        // Wire up the button to the real receipt URL
+                        document.getElementById('downloadReceiptBtn').onclick = () => {
+                            window.location.href = `/receipt/${orderId}`;
+                        };
+                        
                         showStep('stepSuccess');
                     } else if (data.status === 'FAILED') {
                         clearInterval(pollInterval);
-                        document.getElementById('failedMessage').textContent = 'Payment was declined or timed out. Please try again.';
                         showStep('stepFailed');
-                    }
-
-                    // In sandbox mode: auto-succeed after 8 seconds for demo purposes
-                    if (attempts >= 8 && data.status === 'PENDING') {
-                        clearInterval(pollInterval);
-                        document.getElementById('successCourse').textContent = courseName;
-                        document.getElementById('successAmount').textContent = Number(amount).toLocaleString() + ' TZS';
-                        document.getElementById('successOrderId').textContent = orderId;
-                        showStep('stepSuccess');
                     }
                 } catch(e) {
                     // Keep polling
                 }
             }, 2000);
+
+            // Handle Manual Cancel
+            document.getElementById('cancelPollingBtn').onclick = () => {
+                clearInterval(pollInterval);
+                window.location.href = `/status/${orderId}`;
+            };
         }
 
         form.addEventListener('submit', async (e) => {

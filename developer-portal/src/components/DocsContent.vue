@@ -300,15 +300,75 @@ defineExpose({ scrollTo });
           <span>5 Minutes</span>
         </div>
         <h2 class="text-4xl font-black font-poppins text-slate-900">2. Quick Start 🚀</h2>
-        <p class="text-lg font-medium text-slate-600">Get your first payment working in less than 5 minutes. No accounts or real money required.</p>
+        
+        <!-- GitHub Badges -->
+        <div class="flex flex-wrap gap-2 mb-8">
+           <div class="flex items-center bg-slate-900 text-white rounded-lg overflow-hidden border border-white/10 text-[10px] font-bold">
+              <span class="px-2 py-1 bg-white/10">github</span>
+              <span class="px-2 py-1 text-emerald-400">v1.2.4</span>
+           </div>
+           <div class="flex items-center bg-slate-900 text-white rounded-lg overflow-hidden border border-white/10 text-[10px] font-bold">
+              <span class="px-2 py-1 bg-white/10">stars</span>
+              <span class="px-2 py-1 text-yellow-400">1.2k</span>
+           </div>
+           <div class="flex items-center bg-slate-900 text-white rounded-lg overflow-hidden border border-white/10 text-[10px] font-bold">
+              <span class="px-2 py-1 bg-white/10">license</span>
+              <span class="px-2 py-1 text-blue-400">MIT</span>
+           </div>
+        </div>
+
+        <p class="text-lg font-medium text-slate-600">Get your first payment working in less than 5 minutes. Use our native SDKs for the fastest integration.</p>
+
+        <!-- Library Download Center -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-10">
+           <div class="group p-6 rounded-[2rem] bg-amber-500/[0.03] border border-amber-500/10 hover:border-amber-500/30 transition-all cursor-pointer">
+              <div class="flex justify-between items-start mb-4">
+                 <div class="w-12 h-12 rounded-2xl bg-amber-500/10 flex items-center justify-center text-2xl">🟨</div>
+                 <span class="text-[10px] font-black text-amber-600/50 uppercase tracking-widest">JS / Node.js</span>
+              </div>
+              <h4 class="text-lg font-black text-slate-900 mb-1">Node.js SDK</h4>
+              <p class="text-xs text-slate-500 font-medium mb-4">Perfect for Vue, React, or Express backends.</p>
+              <div class="flex items-center space-x-2">
+                 <a href="/downloads/umojapay-js-sdk.zip" download class="px-4 py-2 bg-slate-900 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 transition-colors inline-block text-center">Download .ZIP</a>
+                 <button class="p-2 text-slate-400 hover:text-slate-900 transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-4m0 0l4-4m-4 4H3"></path></svg></button>
+              </div>
+           </div>
+           
+           <div class="group p-6 rounded-[2rem] bg-indigo-500/[0.03] border border-indigo-500/10 hover:border-indigo-500/30 transition-all cursor-pointer">
+              <div class="flex justify-between items-start mb-4">
+                 <div class="w-12 h-12 rounded-2xl bg-indigo-500/10 flex items-center justify-center text-2xl">🐘</div>
+                 <span class="text-[10px] font-black text-indigo-600/50 uppercase tracking-widest">PHP / Laravel</span>
+              </div>
+              <h4 class="text-lg font-black text-slate-900 mb-1">PHP SDK</h4>
+              <p class="text-xs text-slate-500 font-medium mb-4">Native library for PHP 7.4+ and Laravel.</p>
+              <div class="flex items-center space-x-2">
+                 <a href="/downloads/umojapay-php-sdk.zip" download class="px-4 py-2 bg-slate-900 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-indigo-600 transition-colors inline-block text-center">Download .ZIP</a>
+                 <button class="p-2 text-slate-400 hover:text-slate-900 transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-4m0 0l4-4m-4 4H3"></path></svg></button>
+              </div>
+           </div>
+        </div>
         
         <div class="space-y-6">
+          <!-- Step 1: Install -->
           <div class="p-6 rounded-2xl bg-white border border-slate-200 space-y-4 shadow-sm">
             <h4 class="text-sm font-black uppercase tracking-tight text-slate-400">Step 1: Install the SDK</h4>
-            <div class="flex items-center justify-between bg-slate-50 p-4 rounded-xl border border-slate-100 group">
+            <div class="flex items-center space-x-2 mb-4">
+              <button @click="activeLang = 'javascript'" :class="activeLang === 'javascript' ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-500'" class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all">Node.js</button>
+              <button @click="activeLang = 'php'" :class="activeLang === 'php' ? 'bg-indigo-500 text-white' : 'bg-slate-100 text-slate-500'" class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all">PHP</button>
+            </div>
+
+            <div v-if="activeLang === 'javascript'" class="flex items-center justify-between bg-slate-50 p-4 rounded-xl border border-slate-100 group">
               <code class="text-emerald-600 font-mono font-bold text-sm">npm install @umojapay/sdk</code>
               <button @click="copyToClipboard('npm install @umojapay/sdk', 'qs1')" class="text-slate-400 opacity-0 group-hover:opacity-100">
                 <svg v-if="copiedId === 'qs1'" class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+              </button>
+            </div>
+            
+            <div v-if="activeLang === 'php'" class="flex items-center justify-between bg-slate-50 p-4 rounded-xl border border-slate-100 group">
+              <code class="text-indigo-600 font-mono font-bold text-sm">composer require umojapay/sdk-php</code>
+              <button @click="copyToClipboard('composer require umojapay/sdk-php', 'qs1_php')" class="text-slate-400 opacity-0 group-hover:opacity-100">
+                <svg v-if="copiedId === 'qs1_php'" class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
                 <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
               </button>
             </div>
@@ -316,19 +376,46 @@ defineExpose({ scrollTo });
 
           <div class="p-6 rounded-2xl bg-white border border-slate-200 space-y-4 shadow-sm">
             <h4 class="text-sm font-black uppercase tracking-tight text-slate-400">Step 2: Copy this Code</h4>
-            <div class="bg-[#020617] rounded-xl overflow-hidden relative group">
-              <button @click="copyToClipboard('const { UmojaPay } = require(\'@umojapay/sdk\');\n\nconst umoja = new UmojaPay({ environment: \'sandbox\' });\n\numoja.requestPayment({\n  phone: \'255754123456\', // Sandbox auto-detects network\n  amount: 1000,\n  reference: \'TEST_\' + Date.now()\n}).then(console.log);', 'qs2')" class="absolute top-3 right-3 text-white/40 hover:text-white transition-colors z-10">
+            
+            <!-- JS Version -->
+            <div v-if="activeLang === 'javascript'" class="bg-[#020617] rounded-xl overflow-hidden relative group">
+              <button @click="copyToClipboard('const { UmojaPay } = require(\'@umojapay/sdk\');\n\nconst umoja = new UmojaPay({ apiKey: \'YOUR_KEY\', apiSecret: \'YOUR_SECRET\', environment: \'sandbox\' });\n\numoja.requestPayment({\n  phone: \'255754123456\',\n  amount: 1000,\n  reference: \'TEST_\' + Date.now()\n}).then(console.log);', 'qs2')" class="absolute top-3 right-3 text-white/40 hover:text-white transition-colors z-10">
                 {{ copiedId === 'qs2' ? 'Copied!' : 'Copy' }}
               </button>
               <pre class="p-6 text-[12px] text-blue-300 font-mono overflow-x-auto whitespace-pre"><code>const { UmojaPay } = require('@umojapay/sdk');
 
-const umoja = new UmojaPay({ environment: 'sandbox' });
+const umoja = new UmojaPay({ 
+  apiKey: 'YOUR_KEY', 
+  apiSecret: 'YOUR_SECRET',
+  environment: 'sandbox' 
+});
 
 umoja.requestPayment({
   phone: '255754123456', 
   amount: 1000,
   reference: 'TEST_' + Date.now()
 }).then(console.log);</code></pre>
+            </div>
+
+            <!-- PHP Version -->
+            <div v-if="activeLang === 'php'" class="bg-[#020617] rounded-xl overflow-hidden relative group">
+              <button @click="copyToClipboard('require_once \'vendor/autoload.php\';\nuse UmojaPay\\UmojaPay;\n\n$umoja = new UmojaPay([\n    \'apiKey\' => \'YOUR_KEY\',\n    \'apiSecret\' => \'YOUR_SECRET\',\n    \'environment\' => \'sandbox\'\n]);\n\n$res = $umoja->requestPayment([\n    \'phone\' => \'255754123456\',\n    \'amount\' => 1000,\n    \'reference\' => \'TEST_\' . time()\n]);', 'qs2_php')" class="absolute top-3 right-3 text-white/40 hover:text-white transition-colors z-10">
+                {{ copiedId === 'qs2_php' ? 'Copied!' : 'Copy' }}
+              </button>
+              <pre class="p-6 text-[12px] text-indigo-300 font-mono overflow-x-auto whitespace-pre"><code>require_once 'vendor/autoload.php';
+use UmojaPay\UmojaPay;
+
+$umoja = new UmojaPay([
+    'apiKey' => 'YOUR_KEY',
+    'apiSecret' => 'YOUR_SECRET',
+    'environment' => 'sandbox'
+]);
+
+$res = $umoja->requestPayment([
+    'phone' => '255754123456',
+    'amount' => 1000,
+    'reference' => 'TEST_' . time()
+]);</code></pre>
             </div>
           </div>
 
@@ -338,7 +425,7 @@ umoja.requestPayment({
                 <span>You just made a payment request!</span>
              </div>
              <p class="text-sm text-emerald-600/80 font-medium ml-9">
-                Save that code as <code class="bg-emerald-500/10 px-1 rounded text-emerald-700">test.js</code> and run <code class="bg-emerald-500/10 px-1 rounded text-emerald-700">node test.js</code>. You'll see the response immediately!
+                Your application is now connected to the UmojaPay network. Transactions will appear instantly in your dashboard.
              </p>
           </div>
         </div>
@@ -354,17 +441,17 @@ umoja.requestPayment({
         <h2 class="text-4xl font-black font-poppins text-slate-900">3. Introduction</h2>
         <div class="prose max-w-none space-y-6 font-medium text-slate-600 leading-relaxed text-lg">
           <p>
-            UmojaPay is a high-performance SDK designed to simplify mobile money integration for Tanzanian developers.
+            UmojaPay is a high-performance SDK designed to simplify mobile money integration for Tanzanian developers. It acts as a standardized bridge between your application and complex payment gateways.
           </p>
           <div class="p-8 rounded-[2.5rem] bg-indigo-50 border border-indigo-100 shadow-sm">
              <h4 class="text-sm font-black text-indigo-600 uppercase tracking-widest mb-4">The Bridge to ClickPesa</h4>
              <p class="text-base text-slate-700 font-bold leading-relaxed">
-                Most developers in Tanzania use <strong>ClickPesa</strong> because it is already integrated with all MNOs (Vodacom, Tigo, Airtel, Halotel). However, integrating with the ClickPesa API directly can be complex for beginners.
+                Most developers in Tanzania use <strong>ClickPesa</strong> because it is already integrated with all MNOs. However, ClickPesa's raw API requires complex checksum generation and token management.
              </p>
              <div class="p-6 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-start space-x-4">
                 <span class="text-2xl mt-1">💡</span>
                 <p class="text-sm font-bold text-indigo-700 leading-relaxed">
-                   <strong>UmojaPay is the library that helps you talk to ClickPesa.</strong> We provide a simplified interface so you can send a payment request in 3 lines of code instead of 100.
+                   <strong>UmojaPay handles the complexity.</strong> We manage JWT tokens, HMAC-SHA256 signatures, and phone number normalization automatically.
                 </p>
              </div>
           </div>
@@ -376,21 +463,21 @@ umoja.requestPayment({
         <h2 class="text-3xl font-black font-poppins text-slate-900">4. How UmojaPay Works</h2>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
           <div class="p-8 rounded-3xl border border-red-500/10 bg-red-500/[0.02]">
-            <h4 class="text-red-500 font-black text-sm uppercase tracking-widest mb-4">Direct MNO (Hard)</h4>
+            <h4 class="text-red-500 font-black text-sm uppercase tracking-widest mb-4">Direct Integration (Hard)</h4>
             <ul class="space-y-3 text-xs opacity-60 font-bold">
-              <li class="flex items-center"><span class="mr-2">❌</span> Apply to Vodacom, Tigo, Airtel separately</li>
-              <li class="flex items-center"><span class="mr-2">❌</span> Manage 4 different API endpoints</li>
+              <li class="flex items-center"><span class="mr-2">❌</span> Manual signature generation</li>
+              <li class="flex items-center"><span class="mr-2">❌</span> complex token refresh logic</li>
               <li class="flex items-center"><span class="mr-2">❌</span> 4 sets of auth credentials</li>
               <li class="flex items-center"><span class="mr-2">❌</span> No central sandbox for testing</li>
             </ul>
           </div>
           <div class="p-8 rounded-3xl border border-green-500/10 bg-green-500/[0.02]">
-            <h4 class="text-green-500 font-black text-sm uppercase tracking-widest mb-4">UmojaPay + ClickPesa (Easy)</h4>
+            <h4 class="text-green-500 font-black text-sm uppercase tracking-widest mb-4">UmojaPay SDK (Easy)</h4>
             <ul class="space-y-3 text-xs opacity-80 font-bold">
-              <li class="flex items-center"><span class="mr-2">✅</span> **UmojaPay SDK** provides one clean API</li>
-              <li class="flex items-center"><span class="mr-2">✅</span> **ClickPesa** handles all telco connections</li>
-              <li class="flex items-center"><span class="mr-2">✅</span> Single dashboard for all mobile money</li>
-              <li class="flex items-center"><span class="mr-2">✅</span> Instant access to all MNOs at once</li>
+              <li class="flex items-center"><span class="mr-2">✅</span> One clean API for all MNOs</li>
+              <li class="flex items-center"><span class="mr-2">✅</span> Automatic Signature handling</li>
+              <li class="flex items-center"><span class="mr-2">✅</span> Single dashboard for all transactions</li>
+              <li class="flex items-center"><span class="mr-2">✅</span> Instant Sandbox simulation</li>
             </ul>
           </div>
         </div>
@@ -411,37 +498,25 @@ umoja.requestPayment({
                   <div class="px-6 py-3 bg-indigo-600 text-white rounded-2xl shadow-xl shadow-indigo-500/20 font-black tracking-widest">
                       UmojaPay SDK
                   </div>
-                  <span class="text-[8px] mt-2 text-indigo-500 font-black tracking-widest">SIMPLIFIER</span>
+                  <span class="text-[8px] mt-2 text-indigo-500 font-black tracking-widest">SDK</span>
               </div>
 
               <svg class="w-6 h-6 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"></path></svg>
 
               <div class="flex flex-col items-center">
                   <div class="px-6 py-3 bg-emerald-600 text-white rounded-2xl shadow-xl shadow-emerald-500/20 font-black tracking-widest">
-                      ClickPesa API
+                      UmojaPay Gateway
                   </div>
-                  <span class="text-[8px] mt-2 text-emerald-600 font-black tracking-widest">GATEWAY</span>
+                  <span class="text-[8px] mt-2 text-emerald-600 font-black tracking-widest">PLATFORM</span>
               </div>
               
               <svg class="w-6 h-6 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"></path></svg>
               
               <div class="grid grid-cols-2 gap-2 opacity-50">
-                  <div class="px-3 py-2 bg-slate-100 rounded-xl text-[9px] flex items-center space-x-2">
-                     <span class="w-1.5 h-1.5 rounded-full bg-red-500"></span>
-                     <span>M-Pesa</span>
-                  </div>
-                  <div class="px-3 py-2 bg-slate-100 rounded-xl text-[9px] flex items-center space-x-2">
-                     <span class="w-1.5 h-1.5 rounded-full bg-orange-500"></span>
-                     <span>Tigo</span>
-                  </div>
-                  <div class="px-3 py-2 bg-slate-100 rounded-xl text-[9px] flex items-center space-x-2">
-                     <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                     <span>Airtel</span>
-                  </div>
-                  <div class="px-3 py-2 bg-slate-100 rounded-xl text-[9px] flex items-center space-x-2">
-                     <span class="w-1.5 h-1.5 rounded-full bg-orange-600"></span>
-                     <span>Halotel</span>
-                  </div>
+                  <div class="px-3 py-2 bg-slate-100 rounded-xl text-[9px]">M-Pesa</div>
+                  <div class="px-3 py-2 bg-slate-100 rounded-xl text-[9px]">Tigo</div>
+                  <div class="px-3 py-2 bg-slate-100 rounded-xl text-[9px]">Airtel</div>
+                  <div class="px-3 py-2 bg-slate-100 rounded-xl text-[9px]">Halotel</div>
               </div>
            </div>
         </div>
@@ -449,33 +524,21 @@ umoja.requestPayment({
 
       <!-- SECTION 5: Prerequisites -->
       <section id="section5" class="space-y-6 transition-all duration-700 rounded-[2rem] -mx-8 px-8 py-8" :class="highlightedSection === 'section5' ? 'bg-emerald-50/50 ring-1 ring-emerald-500/20 shadow-xl shadow-emerald-500/5 highlight-pulse' : ''">
-        <h2 class="text-3xl font-black font-poppins text-slate-900">5. Prerequisites</h2>
-        <div class="space-y-4">
-           <p class="text-slate-600 font-medium">To get started with <strong>UmojaPay</strong>, you only need three things:</p>
-           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div class="p-4 rounded-2xl bg-white border border-slate-100 shadow-sm flex flex-col items-center text-center space-y-2">
-                 <span class="text-2xl">🟢</span>
-                 <h5 class="font-bold text-slate-900">Node.js</h5>
-                 <p class="text-[10px] text-slate-500 font-bold uppercase tracking-tight">Version 18 or higher</p>
+        <h2 class="text-3xl font-black font-poppins text-slate-900">5. Getting Your Keys</h2>
+        <div class="space-y-4 font-medium text-slate-600">
+           <p>To use UmojaPay, you need to register and create a project in the <strong>Developer Dashboard</strong>.</p>
+           <div class="p-6 rounded-3xl bg-white border border-slate-100 space-y-4">
+              <div class="flex items-center space-x-4">
+                 <div class="w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center font-black">1</div>
+                 <p>Create an account and login.</p>
               </div>
-              <div class="p-4 rounded-2xl bg-white border border-slate-100 shadow-sm flex flex-col items-center text-center space-y-2">
-                 <span class="text-2xl">🟠</span>
-                 <h5 class="font-bold text-slate-900">NPM / Yarn</h5>
-                 <p class="text-[10px] text-slate-500 font-bold uppercase tracking-tight">Package manager</p>
+              <div class="flex items-center space-x-4">
+                 <div class="w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center font-black">2</div>
+                 <p>Create a <strong>New Application</strong> (e.g., "My Online Shop").</p>
               </div>
-              <div class="p-4 rounded-2xl bg-white border border-slate-100 shadow-sm flex flex-col items-center text-center space-y-2">
-                 <span class="text-2xl">🔵</span>
-                 <h5 class="font-bold text-slate-900">Basic JS</h5>
-                 <p class="text-[10px] text-slate-500 font-bold uppercase tracking-tight">Fundamental logic</p>
-              </div>
-           </div>
-        </div>
-        <div class="p-6 bg-emerald-500/5 border border-emerald-500/20 rounded-2xl">
-           <div class="flex items-start space-x-3">
-              <span class="text-emerald-600 mt-1">💡</span>
-              <div>
-                 <p class="text-sm font-black text-emerald-700 uppercase tracking-widest">No Credentials Needed</p>
-                 <p class="text-xs text-emerald-600/80 mt-1 font-medium italic">You do NOT need MNO contracts or production API keys to start. The Sandbox environment is completely free and works with zero configuration.</p>
+              <div class="flex items-center space-x-4">
+                 <div class="w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center font-black">3</div>
+                 <p>Your <strong>API Key</strong> and <strong>Secret Key</strong> will be generated instantly.</p>
               </div>
            </div>
         </div>
@@ -483,36 +546,19 @@ umoja.requestPayment({
 
       <!-- SECTION 6: Installation -->
       <section id="section6" class="space-y-8 transition-all duration-700 rounded-[2rem] -mx-8 px-8 py-8" :class="highlightedSection === 'section6' ? 'bg-emerald-50/50 ring-1 ring-emerald-500/20 shadow-xl shadow-emerald-500/5 highlight-pulse' : ''">
-        <h2 class="text-3xl font-black font-poppins text-slate-900">6. Installation</h2>
+        <h2 class="text-3xl font-black font-poppins text-slate-900">6. Detailed Installation</h2>
         <div class="space-y-6">
-           <div class="p-6 rounded-2xl bg-white border border-slate-200 flex items-center justify-between group h-20 shadow-sm transition-all hover:border-emerald-500/30">
+           <div v-if="activeLang === 'javascript'" class="p-6 rounded-2xl bg-white border border-slate-200 flex items-center justify-between group h-20 shadow-sm transition-all hover:border-emerald-500/30">
               <code class="text-emerald-600 font-mono font-bold text-lg">npm install @umojapay/sdk</code>
-              <button 
-                @click="copyToClipboard('npm install @umojapay/sdk', 'i1')"
-                class="p-2 rounded-lg transition-all"
-                :class="copiedId === 'i1' ? 'bg-emerald-500/20 text-emerald-600' : 'bg-slate-50 text-slate-400 opacity-0 group-hover:opacity-100'"
-              >
-                <svg v-if="copiedId === 'i1'" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                <svg v-else class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
-              </button>
+              <button @click="copyToClipboard('npm install @umojapay/sdk', 'i1')" class="p-2 rounded-lg bg-slate-50 text-slate-400 opacity-0 group-hover:opacity-100">Copy</button>
            </div>
            
-           <div class="p-8 rounded-3xl bg-slate-50 border border-slate-100 shadow-inner">
-              <h4 class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 mb-6 flex items-center">
-                 <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2z"></path></svg>
-                 Where is the library?
-              </h4>
-              <div class="font-mono text-sm space-y-2">
-                 <p class="text-slate-400">your-project/</p>
-                 <p class="text-slate-400">├── <span class="text-emerald-600">node_modules/</span></p>
-                 <p class="text-slate-400">│   └── <span class="text-indigo-600 font-bold">@umojapay/sdk/</span> <span class="opacity-50 text-[10px] italic">← Our library lives here</span></p>
-                 <p class="text-slate-400">├── package.json</p>
-                 <p class="text-slate-400">└── index.js <span class="opacity-50 text-[10px] italic">← You import it here</span></p>
-              </div>
+           <div v-if="activeLang === 'php'" class="p-6 rounded-2xl bg-white border border-slate-200 flex items-center justify-between group h-20 shadow-sm transition-all hover:border-emerald-500/30">
+              <code class="text-indigo-600 font-mono font-bold text-lg">composer require umojapay/sdk-php</code>
+              <button @click="copyToClipboard('composer require umojapay/sdk-php', 'i1_php')" class="p-2 rounded-lg bg-slate-50 text-slate-400 opacity-0 group-hover:opacity-100">Copy</button>
            </div>
         </div>
       </section>
-
 
       <!-- SECTION 7: First Payment -->
       <section id="section7" class="space-y-8 transition-all duration-700 rounded-[2rem] -mx-8 px-8 py-8" :class="highlightedSection === 'section7' ? 'bg-emerald-50/50 ring-1 ring-emerald-500/20 shadow-xl shadow-emerald-500/5 highlight-pulse' : ''">

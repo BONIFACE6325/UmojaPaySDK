@@ -46,4 +46,22 @@ export class WebhookHandler {
         // 4. Case-insensitive comparison
         return computedChecksum.toLowerCase() === receivedChecksum.toLowerCase();
     }
+
+    /**
+     * Verifies the UmojaPay Platform webhook signature (X-Signature)
+     * @param apiSecret - Your UmojaPay App Secret
+     * @param payload - The raw JSON body received from the webhook
+     * @param signature - The X-Signature header value
+     */
+    static verifySignature(apiSecret: string, payload: any, signature: string): boolean {
+        if (!signature) return false;
+        
+        // Use the same signing logic as the platform
+        const dataString = JSON.stringify(payload);
+        const computed = crypto.createHmac('sha256', apiSecret)
+            .update(dataString)
+            .digest('hex');
+
+        return computed.toLowerCase() === signature.toLowerCase();
+    }
 }

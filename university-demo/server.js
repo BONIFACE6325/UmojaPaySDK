@@ -62,7 +62,7 @@ app.get('/enroll/:id', async (req, res) => {
 
 // 3. Process Payment (Initiated by Backend)
 app.post('/pay', async (req, res) => {
-    let { courseId, phone, studentName, provider } = req.body;
+    let { courseId, phone, provider } = req.body;
 
     // Auto-format: Convert 07... to 2557...
     if (phone.startsWith('0')) {
@@ -95,7 +95,7 @@ app.post('/pay', async (req, res) => {
     const orderId = `UNI-${Date.now()}`;
     await db.run(
         'INSERT INTO enrollments (order_id, student_name, course_id, phone, status) VALUES (?, ?, ?, ?, ?)',
-        orderId, studentName, courseId, phone, 'PENDING'
+        orderId, 'Awaiting network response...', courseId, phone, 'PENDING'
     );
 
     try {
@@ -105,14 +105,26 @@ app.post('/pay', async (req, res) => {
 
         if (!tzPay) throw new Error("TzPay not configured. check server.js");
 
-        const payment = await tzPay.requestPayment({
-            provider: provider, // Use selected provider
+        const paymentRequest = {
+            provider: provider,
             phone: phone,
             amount: course.price,
             reference: orderId
-        });
+        };
 
-        console.log(`[University] Payment initiated for ${studentName} (${phone}) via ${provider}`);
+        // If we are in production, force ClickPesa Live Credentials
+        if (ENVIRONMENT === 'production') {
+            paymentRequest.live_credentials = {
+                gateway: 'clickpesa',
+                apiKey: process.env.CP_CLIENT_ID,
+                apiSecret: process.env.CP_API_KEY,
+                environment: 'production'
+            };
+        }
+
+        const payment = await tzPay.requestPayment(paymentRequest);
+
+        console.log(`[University] Payment initiated for ${phone} via ${provider}`);
         res.render('success', { orderId, message: 'Payment Initiated. check your phone.' });
 
     } catch (e) {
@@ -123,7 +135,7 @@ app.post('/pay', async (req, res) => {
 
 // 3.5 Process Payment (AJAX)
 app.post('/pay-ajax', async (req, res) => {
-    let { courseId, phone, studentName, provider } = req.body;
+    let { courseId, phone, provider } = req.body;
 
     if (phone.startsWith('0')) {
         phone = '255' + phone.substring(1);
@@ -134,22 +146,34 @@ app.post('/pay-ajax', async (req, res) => {
     if (!course) return res.json({ success: false, error: "Course not found" });
 
     const orderId = `UNI-${Date.now()}`;
+    // Initialize with a placeholder name
     await db.run(
         'INSERT INTO enrollments (order_id, student_name, course_id, phone, status) VALUES (?, ?, ?, ?, ?)',
-        orderId, studentName, courseId, phone, 'PENDING'
+        orderId, 'Awaiting network response...', courseId, phone, 'PENDING'
     );
 
     try {
         if (!tzPay) throw new Error("TzPay not configured");
 
-        const payment = await tzPay.requestPayment({
+        const paymentRequest = {
             provider: provider,
             phone: phone,
             amount: course.price,
             reference: orderId
-        });
+        };
 
-        console.log(`[University] AJAX Payment initiated for ${studentName} (${phone}) via ${provider}`);
+        if (ENVIRONMENT === 'production') {
+            paymentRequest.live_credentials = {
+                gateway: 'clickpesa',
+                apiKey: process.env.CP_CLIENT_ID,
+                apiSecret: process.env.CP_API_KEY,
+                environment: 'production'
+            };
+        }
+
+        const payment = await tzPay.requestPayment(paymentRequest);
+
+        console.log(`[University] AJAX Payment initiated for ${phone} via ${provider}`);
         res.json({ 
             success: true, 
             orderId, 
@@ -180,11 +204,54 @@ app.get('/status/:orderId', async (req, res) => {
 app.get('/status-json/:orderId', async (req, res) => {
     const db = await getDb();
     const enrollment = await db.get(
-        'SELECT status FROM enrollments WHERE order_id = ?',
+        'SELECT status, student_name FROM enrollments WHERE order_id = ?',
         req.params.orderId
     );
     if (!enrollment) return res.status(404).json({ error: 'Not found' });
-    res.json({ status: enrollment.status });
+    res.json({ status: enrollment.status, studentName: enrollment.student_name });
+});
+
+// 5. Admin Dashboard - Revenue & Enrollment Report
+app.get('/admin', async (req, res) => {
+    const db = await getDb();
+    const enrollments = await db.all(
+        `SELECT e.*, c.name as course_name, c.price 
+         FROM enrollments e 
+         JOIN courses c ON e.course_id = c.id 
+         ORDER BY e.id DESC`
+    );
+    
+    // Calculate Total Revenue
+    const stats = await db.get(
+        `SELECT COUNT(*) as total_students, SUM(c.price) as total_revenue 
+         FROM enrollments e 
+         JOIN courses c ON e.course_id = c.id 
+         WHERE e.status = 'SUCCESS'`
+    );
+
+    res.render('admin', { enrollments, stats: stats || { total_students: 0, total_revenue: 0 } });
+});
+
+// 6. Admission Letter & Receipt
+app.get('/receipt/:orderId', async (req, res) => {
+    const db = await getDb();
+    const enrollment = await db.get(
+        `SELECT e.*, c.name as course_name, c.price, c.duration 
+         FROM enrollments e 
+         JOIN courses c ON e.course_id = c.id 
+         WHERE e.order_id = ? AND e.status = 'SUCCESS'`,
+        req.params.orderId
+    );
+
+    if (!enrollment) return res.send("Receipt only available for successful payments.");
+    res.render('receipt', { enrollment });
+});
+
+// Hidden route to reset for demo
+app.get('/clear-data', async (req, res) => {
+    const db = await getDb();
+    await db.run('DELETE FROM enrollments');
+    res.send("<h1>Database Reset!</h1><p>All transactions have been deleted. You can now start the demo fresh.</p><a href='/'>Back to Home</a>");
 });
 
 // 5. Webhook Handler (THE CRITICAL PART)
@@ -197,18 +264,25 @@ app.post('/callback', async (req, res) => {
     // Verify Signature (Important!)
     // In a real app: if (signRequest(payload, API_SECRET) !== signature) return res.sendStatus(403);
 
-    // Update Database
+    // Update Database with Status and Official Name from Provider
     const db = await getDb();
+    
+    // Extract name if provided by the gateway (ClickPesa/UmojaPay)
+    const officialName = payload.account_name || payload.customer_name || null;
 
-    // Payload from Platform: { reference, status, ... }
-    // our 'reference' is 'orderId'
+    if (officialName) {
+        await db.run(
+            'UPDATE enrollments SET status = ?, student_name = ? WHERE order_id = ?',
+            payload.status, officialName, payload.reference
+        );
+    } else {
+        await db.run(
+            'UPDATE enrollments SET status = ? WHERE order_id = ?',
+            payload.status, payload.reference
+        );
+    }
 
-    await db.run(
-        'UPDATE enrollments SET status = ? WHERE order_id = ?',
-        payload.status, payload.reference
-    );
-
-    console.log(`[University] Enrollment ${payload.reference} for ${payload.phone || 'N/A'} updated to ${payload.status}`);
+    console.log(`[University] Enrollment ${payload.reference} updated to ${payload.status}. Official Name: ${officialName || 'N/A'}`);
     res.sendStatus(200);
 });
 

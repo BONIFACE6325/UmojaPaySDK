@@ -25,6 +25,37 @@ const currentPage = ref(1);
 const itemsPerPage = 10;
 let interval: any;
 
+const clearAllTransactions = async () => {
+    const result = await (window as any).Swal.fire({
+        title: 'Clear Transaction Logs?',
+        text: "This will permanently delete all records from the platform database.",
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#dc2626',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Yes, Clear All!',
+        background: '#ffffff',
+        customClass: {
+            popup: 'rounded-[2rem]'
+        }
+    });
+
+    if (result.isConfirmed) {
+        try {
+            await axios.get('http://localhost:4000/api/clear-all');
+            await fetchTransactions();
+            (window as any).Swal.fire({
+                title: 'Cleared!',
+                text: 'All logs have been wiped successfully.',
+                icon: 'success',
+                confirmButtonColor: '#059669'
+            });
+        } catch (e) {
+            (window as any).Swal.fire('Error', 'Failed to clear database', 'error');
+        }
+    }
+};
+
 const fetchTransactions = async () => {
     if(!props.apiKey) return;
     try {
@@ -37,6 +68,66 @@ const fetchTransactions = async () => {
         transactions.value = response.data;
     } catch (e) {
         console.error("Failed to fetch transactions");
+    }
+};
+
+const viewLogs = async (reference: string) => {
+    try {
+        const res = await axios.get(`http://localhost:4000/api/transactions/${reference}/logs`, {
+            headers: { 
+                'Authorization': `Bearer ${props.apiKey}`,
+                'X-API-Secret': props.apiSecret
+            }
+        });
+        const logs = res.data;
+        
+        let html = `
+            <div class="bg-slate-950 rounded-3xl p-8 font-mono text-[11px] leading-relaxed text-left max-h-[80vh] overflow-y-auto border border-white/10 shadow-2xl scrollbar-hide">
+                <div class="flex items-center justify-between mb-6 border-b border-white/10 pb-4">
+                    <div class="flex items-center space-x-2">
+                        <div class="w-3 h-3 rounded-full bg-red-500 shadow-lg shadow-red-500/20"></div>
+                        <div class="w-3 h-3 rounded-full bg-amber-500 shadow-lg shadow-amber-500/20"></div>
+                        <div class="w-3 h-3 rounded-full bg-emerald-500 shadow-lg shadow-emerald-500/20"></div>
+                    </div>
+                    <span class="text-[9px] uppercase tracking-[0.2em] text-slate-500 font-black">Transaction Full Trace</span>
+                </div>
+        `;
+        
+        if (logs.length === 0) {
+            html += `<p class="text-slate-600 italic">No background logs found for this reference. This might be a simulation with limited tracking.</p>`;
+        } else {
+            logs.forEach((log: string) => {
+                const isSuccess = log.includes('SUCCESS') || log.includes('✅');
+                const isStep = log.includes('Step');
+                const isError = log.includes('FAIL') || log.includes('Error');
+                
+                let colorClass = 'text-slate-400';
+                if (isSuccess) colorClass = 'text-emerald-400 font-bold';
+                else if (isStep) colorClass = 'text-blue-400 font-bold';
+                else if (isError) colorClass = 'text-red-400 font-bold';
+                
+                html += `<div class="mb-1.5 flex items-start">
+                            <span class="text-slate-700 mr-3 shrink-0 select-none">#</span>
+                            <span class="${colorClass}">${log}</span>
+                         </div>`;
+            });
+        }
+        
+        html += `</div>`;
+
+        (window as any).Swal.fire({
+            title: `<div class="text-left px-2"><h3 class="text-xl font-black text-slate-900">Logs: <span class="text-blue-600 font-mono">${reference}</span></h3></div>`,
+            html: html,
+            width: '800px',
+            confirmButtonColor: '#0f172a',
+            confirmButtonText: 'Dismiss Terminal',
+            background: '#ffffff',
+            customClass: {
+                popup: 'rounded-[2.5rem]'
+            }
+        });
+    } catch (e) {
+        (window as any).Swal.fire('Error', 'Could not fetch transaction logs', 'error');
     }
 };
 
@@ -96,20 +187,32 @@ onUnmounted(() => {
 <template>
   <div class="bg-white rounded-[2rem] border border-slate-100 overflow-hidden shadow-2xl mt-12 transition-all duration-500 shadow-slate-200/50">
     <div class="px-8 py-6 border-b border-slate-100 bg-slate-50/50 backdrop-blur-md flex justify-between items-center">
-      <div>
-          <h3 class="text-xl font-black tracking-tight flex items-center space-x-2 text-slate-900">
-            <span>Recent Activity</span>
-            <span v-if="env.isLive" class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span v-else class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-          </h3>
-          <p class="text-[10px] text-slate-500 uppercase font-black tracking-widest mt-1">
-            Filtered by: {{ env.currentEnv }} mode
-          </p>
+      <div class="flex items-center space-x-4">
+          <div>
+              <h3 class="text-xl font-black tracking-tight flex items-center space-x-2 text-slate-900">
+                <span>Transactions Feed</span>
+                <span v-if="env.isLive" class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span v-else class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+              </h3>
+              <p class="text-[10px] text-slate-500 uppercase font-black tracking-widest mt-1">
+                {{ transactions.length }} total transactions found
+              </p>
+          </div>
       </div>
-      <button @click="fetchTransactions" 
-              class="p-3 text-slate-400 hover:text-slate-900 transition-all rounded-xl hover:bg-slate-100 border border-transparent hover:border-slate-200">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
-      </button>
+      
+      <div class="flex items-center space-x-3">
+          <button @click="clearAllTransactions" 
+                  v-if="transactions.length > 0"
+                  class="flex items-center space-x-2 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest text-red-500 hover:bg-red-50 border border-transparent hover:border-red-100 transition-all">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+              <span>Clear Logs</span>
+          </button>
+          
+          <button @click="fetchTransactions" 
+                  class="p-3 text-slate-400 hover:text-slate-900 transition-all rounded-xl hover:bg-slate-100 border border-transparent hover:border-slate-200">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+          </button>
+      </div>
     </div>
     
     <div class="overflow-x-auto no-scrollbar">
@@ -167,14 +270,20 @@ onUnmounted(() => {
                     <span class="text-[10px] font-black uppercase tracking-widest">{{ tx.status }}</span>
                   </div>
 
-                 <button v-if="tx.status === 'PENDING' || tx.status === 'PROCESSING'" 
-                          @click.stop="syncStatus(tx.reference)"
-                          class="ml-2 p-2 text-blue-400 hover:text-white hover:bg-blue-500/20 rounded-lg transition-all"
-                          title="Check Live Status">
-                      <svg class="w-4 h-4 hover:animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
-                  </button>
-              </div>
-            </td>
+                    <button v-if="tx.status === 'PENDING' || tx.status === 'PROCESSING'" 
+                             @click.stop="syncStatus(tx.reference)"
+                             class="ml-2 p-2 text-blue-400 hover:text-white hover:bg-blue-500/20 rounded-lg transition-all"
+                             title="Check Live Status">
+                         <svg class="w-4 h-4 hover:animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                     </button>
+ 
+                     <button @click.stop="viewLogs(tx.reference)"
+                             class="ml-2 p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all"
+                             title="View Detailed Logs">
+                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                     </button>
+                 </div>
+               </td>
             <td class="px-6 py-4 text-right">
                 <div class="flex flex-col items-end">
                     <span class="text-sm font-bold text-slate-600">{{ new Date(tx.created_at).toLocaleDateString() }}</span>

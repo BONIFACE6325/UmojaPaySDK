@@ -11,7 +11,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     const login = async (credentials: any) => {
         try {
-            const response = await axios.post('http://localhost:4000/auth/login', credentials);
+            const response = await axios.post('http://127.0.0.1:4000/auth/login', credentials);
             token.value = response.data.token;
             user.value = response.data.developer;
 
@@ -26,7 +26,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     const register = async (data: any) => {
         try {
-            await axios.post('http://localhost:4000/auth/register', data);
+            await axios.post('http://127.0.0.1:4000/auth/register', data);
         } catch (error) {
             throw error;
         }

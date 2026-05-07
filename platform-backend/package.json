@@ -4,7 +4,9 @@
   "main": "index.js",
   "scripts": {
     "start": "ts-node src/server.ts",
-    "dev": "nodemon src/server.ts"
+    "dev": "nodemon src/server.ts",
+    "predev": "fuser -k 4000/tcp || true",
+    "tunnel": "npx ngrok http --domain=unbullying-laky-marcy.ngrok-free.dev 4000"
   },
   "keywords": [],
   "author": "",

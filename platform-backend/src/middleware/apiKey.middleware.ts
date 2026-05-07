@@ -17,11 +17,12 @@ export const validateApiKey = async (req: Request, res: Response, next: NextFunc
         const app = await db.get('SELECT * FROM applications WHERE api_key = ? AND api_secret = ?', apiKey, apiSecret);
 
         if (!app) {
-            // For better debugging in sandbox, explain why it failed
-            const keyExists = await db.get('SELECT id FROM applications WHERE api_key = ?', apiKey);
+            const keyExists = await db.get('SELECT * FROM applications WHERE api_key = ?', apiKey);
             if (!keyExists) {
+                console.warn(`[Auth] FAILED: API Key NOT FOUND in DB: ${apiKey}`);
                 return res.status(403).json({ error: 'Invalid API Key' });
             }
+            console.warn(`[Auth] FAILED: API Secret MISMATCH for key: ${apiKey}`);
             return res.status(403).json({ error: 'Invalid API Secret' });
         }
 

@@ -4,6 +4,8 @@ import { SandboxAdapter } from './adapters/sandbox.adapter';
 import { ClickPesaAdapter } from './adapters/clickpesa.adapter';
 import { SelcomAdapter } from './adapters/selcom.adapter';
 import { AzamPayAdapter } from './adapters/azampay.adapter';
+import axios from 'axios';
+import { WebhookHandler } from './WebhookHandler';
 
 /**
  * TzPay SDK - Tanzania Mobile Money Integration Library
@@ -86,6 +88,35 @@ export class TzPay {
      */
     getAdapter(): string {
         return this.adapter.name;
+    }
+
+    /**
+     * Verify a webhook signature from the UmojaPay Platform
+     * @param payload - The body of the webhook request
+     * @param signature - The X-Signature header
+     */
+    verifyWebhook(payload: any, signature: string): boolean {
+        if (!this.config.apiSecret) return false;
+        return WebhookHandler.verifySignature(this.config.apiSecret, payload, signature);
+    }
+
+    /**
+     * Check transaction status directly from the UmojaPay Gateway
+     * @param reference - Your internal order reference
+     */
+    async checkTransactionStatus(reference: string): Promise<any> {
+        if (!this.config.apiSecret) throw new Error('App Secret is required for status queries');
+        
+        const baseUrl = this.config.gatewayUrl || 'http://127.0.0.1:4000';
+        
+        const response = await axios.get(`${baseUrl}/api/status/${reference}`, {
+            headers: {
+                'Authorization': `Bearer ${this.config.apiKey}`,
+                'X-API-Secret': this.config.apiSecret
+            }
+        });
+        
+        return response.data;
     }
 }
 

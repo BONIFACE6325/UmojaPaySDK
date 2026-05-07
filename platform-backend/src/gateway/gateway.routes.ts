@@ -7,6 +7,7 @@ const gatewayService = new GatewayService();
 
 // Protected by API Key
 router.post('/payment', validateApiKey, async (req: any, res) => {
+    console.log(`[Gateway] Incoming payment request from App ID: ${req.appContext.id} (Ref: ${req.body.reference})`);
     try {
         const result = await gatewayService.processPayment(req.body, req.appContext);
         res.json(result);
@@ -57,6 +58,20 @@ router.get('/transactions', validateApiKey, async (req: any, res) => {
     } catch (e: any) {
         res.status(500).json({ error: e.message });
     }
+});
+
+router.get('/transactions/:reference/logs', validateApiKey, async (req: any, res) => {
+    try {
+        const result = await gatewayService.getTransactionLogs(req.params.reference);
+        res.json(result);
+    } catch (e: any) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Real-time log buffer for Developer Portal
+router.get('/logs', (req, res) => {
+    res.json(GatewayService.getLogs());
 });
 
 export default router;

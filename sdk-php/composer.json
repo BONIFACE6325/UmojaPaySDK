@@ -1,0 +1,22 @@
+{
+    "name": "umojapay/sdk-php",
+    "description": "TzPay UmojaPay SDK for PHP - Tanzania Mobile Money Integration",
+    "type": "library",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "TzPay Team",
+            "email": "dev@tzpay.com"
+        }
+    ],
+    "require": {
+        "php": ">=7.4",
+        "ext-curl": "*",
+        "ext-json": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "UmojaPay\\": "src/"
+        }
+    }
+}

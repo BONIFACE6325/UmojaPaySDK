@@ -45,9 +45,18 @@ export const initDb = async () => {
       app_id INTEGER NOT NULL,
       transaction_id TEXT,
       gateway_secret TEXT,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY(app_id) REFERENCES applications(id)
     );
+
+    CREATE TABLE IF NOT EXISTS logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      reference TEXT,
+      message TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    -- Ensure reference column exists in logs for older databases
+    ALTER TABLE logs ADD COLUMN reference TEXT;
 
     -- Ensure gateway_secret exists for early adopters
     ALTER TABLE transactions ADD COLUMN gateway_secret TEXT;

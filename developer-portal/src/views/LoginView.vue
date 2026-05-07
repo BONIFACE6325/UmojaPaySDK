@@ -6,15 +6,34 @@ import { useRouter } from 'vue-router';
 const email = ref('');
 const password = ref('');
 const error = ref('');
+const loading = ref(false);
+const success = ref(false);
 const auth = useAuthStore();
 const router = useRouter();
 
 const login = async () => {
+    if (loading.value) return;
+    
+    loading.value = true;
+    error.value = '';
+    success.value = false;
+    
+    console.log(`[Login] Attempting authentication for ${email.value}...`);
+    
     try {
         await auth.login({ email: email.value, password: password.value });
-        router.push('/dashboard');
+        console.log('[Login] Authentication successful');
+        success.value = true;
+        
+        // Give a short delay for the user to see the success state
+        setTimeout(() => {
+            router.push('/dashboard');
+        }, 1000);
     } catch (e: any) {
-        error.value = e.response?.data?.error || 'Login failed';
+        console.error('[Login] Error:', e);
+        error.value = e.response?.data?.error || e.message || 'Network error: Check if backend is running on port 4000';
+    } finally {
+        loading.value = false;
     }
 };
 </script>
@@ -71,8 +90,18 @@ const login = async () => {
             {{ error }}
           </div>
 
-          <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-black py-4 rounded-2xl transition-all shadow-xl shadow-emerald-500/20 text-sm uppercase tracking-widest mt-4">
-            Verify & Authenticate
+          <div v-if="success" class="bg-emerald-50 border border-emerald-100 text-emerald-600 px-4 py-3 rounded-xl text-xs font-black uppercase tracking-tight text-center">
+            Access Granted! Redirecting...
+          </div>
+
+          <button 
+            type="submit" 
+            :disabled="loading || success"
+            class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-black py-4 rounded-2xl transition-all shadow-xl shadow-emerald-500/20 text-sm uppercase tracking-widest mt-4 flex items-center justify-center space-x-3"
+            :class="{ 'opacity-50 cursor-not-allowed': loading || success }"
+          >
+            <svg v-if="loading" class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+            <span>{{ loading ? 'Authenticating...' : (success ? 'Welcome back' : 'Verify & Authenticate') }}</span>
           </button>
         </form>
 

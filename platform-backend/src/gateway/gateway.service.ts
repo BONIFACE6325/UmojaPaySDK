@@ -9,6 +9,30 @@ import { ClickPesaAdapter } from '../../../sdk-js/src/adapters/clickpesa.adapter
 import { ClickPesaCredentials } from '../../../sdk-js/src/types/credentials';
 
 export class GatewayService {
+    private static logBuffer: string[] = [];
+
+    public static getLogs() {
+        return this.logBuffer;
+    }
+
+    private async log(message: string, reference?: string) {
+        const timestamp = new Date().toISOString().split('T')[1].split('.')[0];
+        const entry = `[${timestamp}] ${message}`;
+        console.log(entry);
+        
+        // Memory Buffer (for the general dashboard stream)
+        GatewayService.logBuffer.push(entry);
+        if (GatewayService.logBuffer.length > 50) GatewayService.logBuffer.shift();
+
+        // Persistent Database (for individual transaction history)
+        try {
+            const db = getDb();
+            await db.run('INSERT INTO logs (message, reference) VALUES (?, ?)', entry, reference || null);
+        } catch (e) {
+            // Silently fail log persistence if DB is busy
+        }
+    }
+
     async processPayment(data: any, app: any) {
         const db = getDb();
         let { reference, amount, phone, provider, description } = data;
@@ -20,10 +44,11 @@ export class GatewayService {
 
         // Auto-detect provider if not provided
         if (!provider) {
+            this.log(`[Gateway] Step 1: Validating and detecting provider for phone ${phone}...`, reference);
             try {
                 const detected = detectProvider(phone);
                 provider = detected.provider;
-                console.log(`[Gateway] Auto-detected provider: ${provider} for phone ${phone}`);
+                this.log(`[Gateway] SUCCESS: Detected provider: ${provider}`, reference);
             } catch (error: any) {
                 throw new Error(`Provider detection failed: ${error.message}`);
             }
@@ -36,7 +61,7 @@ export class GatewayService {
 
         // --- NEW: Live ClickPesa Integration ---
         if (data.live_credentials && data.live_credentials.gateway === 'clickpesa') {
-            console.log('[Gateway] Detected Live ClickPesa credentials. Bypassing simulation...');
+            this.log(`[Gateway] Step 2: PRODUCTION MODE detected. Delegating to ClickPesa Live Adapter...`, reference);
             return await this.handleLiveClickPesa(data, app);
         }
         // ----------------------------------------
@@ -117,8 +142,18 @@ export class GatewayService {
 
     private async sendCallback(app: any, payload: any) {
         try {
+            this.log(`[Gateway] Step 4: Preparing Webhook callback...`, payload.reference);
+
+            // Fetch official name from our DB to send back to University
+            const db = getDb();
+            const txn = await db.get('SELECT customer_name FROM transactions WHERE reference = ?', payload.reference);
+            if (txn && txn.customer_name) {
+                payload.account_name = txn.customer_name;
+            }
+
             const signature = signRequest(payload, app.api_secret);
-            console.log(`[Gateway] Sending callback for ${payload.phone} to ${app.callback_url}`);
+            this.log(`[Gateway] ✅ SIGNATURE GENERATED: ${signature}`, payload.reference);
+            this.log(`[Gateway] 📤 SENDING Webhook to ${app.callback_url}`, payload.reference);
 
             await axios.post(app.callback_url, payload, {
                 headers: {
@@ -164,11 +199,11 @@ export class GatewayService {
             // Assume production since we have a secret, but strictly we should check valid credentials
             const adapter = new ClickPesaAdapter(creds, false);
 
-            console.log(`[Gateway] Syncing status for ${reference}...`);
+            this.log(`[Gateway] Syncing status for ${reference}...`);
             const statusUpdate = await adapter.queryStatus(reference);
 
             if (statusUpdate.status !== txn.status || (!txn.customer_name && statusUpdate.customerName)) {
-                console.log(`[Gateway] Updating ${reference}: ${txn.status} -> ${statusUpdate.status}`);
+                this.log(`[Gateway] Updating ${reference}: ${txn.status} -> ${statusUpdate.status}`);
 
                 await db.run(
                     'UPDATE transactions SET status = ?, transaction_id = ?, customer_name = ? WHERE reference = ?',
@@ -214,6 +249,12 @@ export class GatewayService {
         );
     }
 
+    async getTransactionLogs(reference: string) {
+        const db = getDb();
+        const logs = await db.all('SELECT message FROM logs WHERE reference = ? ORDER BY id ASC', reference);
+        return logs.map(l => l.message);
+    }
+
     /**
      * Handle real USSD push via ClickPesa
      */
@@ -226,12 +267,12 @@ export class GatewayService {
             ? 'https://api.clickpesa.com'
             : 'https://sandbox.clickpesa.com';
 
-        console.log(`[Gateway] Initiating ClickPesa Live Request on ${environment}...`);
+        this.log(`[Gateway] Initiating ClickPesa Live Request on ${environment}...`, reference);
 
         try {
             // 1. Get Token (Try primary endpoint)
-            console.log(`[Gateway] Step 1: Requesting Token from ${baseUrl}/third-parties/generate-token`);
-            console.log(`[Gateway] Headers: client-id=${apiKey.substring(0, 5)}... api-key=${apiSecret.substring(0, 5)}...`);
+            this.log(`[Gateway] Step 1: Requesting Token from ${baseUrl}/third-parties/generate-token`, reference);
+            this.log(`[Gateway] Headers: client-id=${apiKey} api-key=${apiSecret}`, reference);
 
             let tokenResponse;
             try {
@@ -246,12 +287,13 @@ export class GatewayService {
                     },
                     timeout: 30000
                 });
+                this.log(`[ClickPesa] ✅ Auth Token obtained successfully.`);
             } catch (tokenError: any) {
                 console.error(`[Gateway] Token Request failed: ${tokenError.response?.status} - ${JSON.stringify(tokenError.response?.data || tokenError.message)}`);
 
                 // Fallback to /oauth/token if /third-parties/generate-token fails
                 if (tokenError.response?.status === 401 || tokenError.response?.status === 404 || tokenError.response?.status === 400) {
-                    console.log(`[Gateway] Falling back to ${baseUrl}/oauth/token...`);
+                    this.log(`[Gateway] Falling back to ${baseUrl}/oauth/token...`);
                     tokenResponse = await axios({
                         method: 'POST',
                         url: `${baseUrl}/oauth/token`,
@@ -266,7 +308,7 @@ export class GatewayService {
                 }
             }
 
-            console.log('[Gateway] Token Response Data:', JSON.stringify(tokenResponse.data));
+            this.log('[Gateway] Token Response Data:', JSON.stringify(tokenResponse.data));
 
             let token = tokenResponse.data.access_token || tokenResponse.data.token || tokenResponse.data.data?.token || tokenResponse.data.data?.accessToken;
 
@@ -283,7 +325,7 @@ export class GatewayService {
             // 2. Build Payload (Strictly as per ClickPesa Doc)
             // SANITIZE: ClickPesa orderReference must be strictly alphanumeric
             const sanitizedReference = reference.replace(/[^a-zA-Z0-9]/g, '');
-            console.log(`[Gateway] Sanitized Reference: ${sanitizedReference}`);
+            this.log(`[Gateway] Sanitized Reference: ${sanitizedReference}`);
 
             const payload = {
                 amount: amount.toString(),
@@ -301,12 +343,17 @@ export class GatewayService {
                 }, {});
 
             const dataString = JSON.stringify(sortedPayload);
+            this.log(`[Gateway] Step 3: Generating HMAC-SHA256 Signature...`, reference);
+            this.log(`[Gateway] DATA STRING: ${dataString}`, reference);
+            
             const checksum = crypto.createHmac('sha256', apiSecret)
                 .update(dataString)
                 .digest('hex');
+            
+            this.log(`[Gateway] CHECKSUM GENERATED: ${checksum}`, reference);
 
-            console.log(`[Gateway] Step 2: Initiating USSD Push for ${phone} (Ref: ${reference})`);
-            console.log(`[Gateway] Payload:`, JSON.stringify({ ...payload, checksum: checksum.substring(0, 10) + '...' }));
+            this.log(`[Gateway] Step 2: Initiating USSD Push for ${phone} (Ref: ${reference})`, reference);
+            this.log(`[Gateway] Payload: ${JSON.stringify({ ...payload, checksum })}`, reference);
 
             // 4. Initiate USSD Push
             let response;
@@ -328,7 +375,7 @@ export class GatewayService {
                 throw new Error(`ClickPesa USSD Push failed: ${clickPesaError.response?.data?.message || clickPesaError.message}`);
             }
 
-            console.log('[Gateway] USSD Push Response:', JSON.stringify(response.data));
+            this.log(`[Gateway] USSD Push Response: ${JSON.stringify(response.data)}`, reference);
 
             const result = response.data;
             const transactionId = result.id || `CP-${Date.now()}`;
@@ -374,8 +421,8 @@ export class GatewayService {
         }
 
         // Log raw payload for debugging
-        const logEntry = `[${new Date().toISOString()}] [Webhook] Raw Payload: ${JSON.stringify(payload)}\n`;
-        console.log(logEntry.trim());
+        const logEntry = `[Webhook] Raw Notification Received: Status=${payload.status}`;
+        this.log(logEntry, payload.orderReference || payload.id);
 
         try {
             const logPath = '/tmp/tzpay_webhooks.log';
@@ -390,7 +437,7 @@ export class GatewayService {
             throw new Error('Missing both orderReference and id in webhook payload');
         }
 
-        console.log(`[Webhook] Notification for Ref:${orderReference} / ID:${id}: Status=${status}`);
+        this.log(`[Webhook] Notification for Ref:${orderReference} / ID:${id}: Status=${status}`, orderReference);
 
         // 1. Find transaction
         // First try finding by ClickPesa's ID (which we store as transaction_id)
@@ -398,7 +445,7 @@ export class GatewayService {
 
         // If not found, try fuzzy match (some aggregators strip non-alphanumeric chars)
         if (!txn && orderReference) {
-            console.log(`[Webhook] Exact match failed. Trying fuzzy match for ${orderReference}...`);
+            this.log(`[Webhook] Exact match failed. Trying fuzzy match for ${orderReference}...`, orderReference);
             // This is slower but handles cases where DB has 'REF-123' and webhook has 'REF123'
             const allTxns = await db.all('SELECT * FROM transactions WHERE status = "PENDING"');
             txn = allTxns.find(t => t.reference.replace(/[^a-zA-Z0-9]/g, '') === orderReference);
@@ -416,9 +463,9 @@ export class GatewayService {
                 console.error(`[Webhook] Invalid signature for reference: ${orderReference}`);
                 throw new Error('Invalid signature');
             }
-            console.log(`[Webhook] Signature verified for ${orderReference}`);
+            this.log(`[Webhook] Signature verified for ${orderReference}`, orderReference);
         } else {
-            console.warn(`[Webhook] No gateway secret stored for ${orderReference}. Skipping verification.`);
+            this.log(`[Webhook] No gateway secret stored for ${orderReference}. Skipping verification.`, orderReference);
         }
 
         // 3. Map Status
@@ -429,13 +476,18 @@ export class GatewayService {
         const mappedStatus = SUCCESS_STATUSES.includes(status?.toUpperCase()) ? 'SUCCESS' :
             PENDING_STATUSES.includes(status?.toUpperCase()) ? 'PENDING' : 'FAILED';
 
-        console.log(`[Webhook] Status Mapping: ${status} -> ${mappedStatus}`);
+        this.log(`[Webhook] Status Mapping: ${status} -> ${mappedStatus}`, orderReference);
 
         // 4. Update Database
         if (mappedStatus !== txn.status || (id && !txn.transaction_id)) {
-            const customerName = payload.customer?.customerName || null;
+            // Robust extraction of customer name from various ClickPesa payload structures
+            const customerName = payload.customerName || 
+                               payload.customer_name || 
+                               payload.customer?.customerName || 
+                               payload.data?.customerName || 
+                               'Customer';
 
-            console.log(`[Webhook] Updating transaction ${orderReference}: status=${mappedStatus}, transaction_id=${id}, customer=${customerName}`);
+            this.log(`[Webhook] Updating transaction ${orderReference}: status=${mappedStatus}, transaction_id=${id}, customer=${customerName}`, orderReference);
 
             await db.run(
                 'UPDATE transactions SET status = ?, transaction_id = ?, customer_name = ? WHERE reference = ?',

@@ -26,13 +26,21 @@ export class AuthService {
     async login(data: any) {
         const db = getDb();
         const { email, password } = data;
+        console.log(`[AuthService] Login attempt: ${email}`);
 
         const dev = await db.get('SELECT * FROM developers WHERE email = ?', email);
-        if (!dev) throw new Error('Invalid credentials');
+        if (!dev) {
+            console.log(`[AuthService] Login FAILED: User ${email} not found`);
+            throw new Error('Invalid credentials');
+        }
 
         const isValid = await comparePassword(password, dev.password_hash);
-        if (!isValid) throw new Error('Invalid credentials');
+        if (!isValid) {
+            console.log(`[AuthService] Login FAILED: Wrong password for ${email}`);
+            throw new Error('Invalid credentials');
+        }
 
+        console.log(`[AuthService] Login SUCCESS: ${email}`);
         const token = jwt.sign({ id: dev.id, email: dev.email }, JWT_SECRET, { expiresIn: '24h' });
         return { token, developer: { id: dev.id, email: dev.email, organization: dev.organization } };
     }
