@@ -69,7 +69,8 @@ const pay = async () => {
       phone: props.phone,
       amount: props.amount,
       currency: props.currency,
-      reference: reference.value || `REF-${Date.now()}`
+      reference: reference.value || `REF-${Date.now()}`,
+      origin: 'Developer Portal Simulator'
   };
 
   if (env.isLive) {

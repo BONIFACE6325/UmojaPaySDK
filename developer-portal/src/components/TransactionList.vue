@@ -23,7 +23,7 @@ interface Transaction {
 const transactions = ref<Transaction[]>([]);
 const currentPage = ref(1);
 const itemsPerPage = 10;
-let interval: any;
+const pollTimer = ref<any>(null);
 
 const clearAllTransactions = async () => {
     const result = await (window as any).Swal.fire({
@@ -65,11 +65,40 @@ const fetchTransactions = async () => {
                 'X-API-Secret': props.apiSecret
             }
         });
+        
         transactions.value = response.data;
+
+        // Check if we need to poll again (only if placeholders exist)
+        const hasPlaceholders = transactions.value.some(t => 
+            !t.customer_name || 
+            t.customer_name === 'Customer' || 
+            t.customer_name === 'Awaiting network response...'
+        );
+
+        if (hasPlaceholders) {
+            // Poll after 3 seconds
+            if (pollTimer.value) clearTimeout(pollTimer.value);
+            pollTimer.value = setTimeout(fetchTransactions, 3000);
+        }
     } catch (e) {
-        console.error("Failed to fetch transactions");
+        console.error("Failed to fetch transactions", e);
     }
 };
+
+// Watch for environment changes to refresh data
+watch(() => env.currentEnv, () => {
+    if (pollTimer.value) clearTimeout(pollTimer.value);
+    currentPage.value = 1;
+    fetchTransactions();
+});
+
+onMounted(() => {
+    fetchTransactions();
+});
+
+onUnmounted(() => {
+    if (pollTimer.value) clearTimeout(pollTimer.value);
+});
 
 const viewLogs = async (reference: string) => {
     try {
@@ -236,8 +265,13 @@ onUnmounted(() => {
                 </div>
             </td>
             <td class="px-6 py-4">
-                <span v-if="tx.customer_name" class="text-sm font-bold text-slate-900">{{ tx.customer_name }}</span>
-                <span v-else class="text-sm text-slate-400 italic">Unknown</span>
+                <div v-if="tx.customer_name && tx.customer_name !== 'Customer' && tx.customer_name !== 'Awaiting network response...'" class="text-sm font-bold text-slate-900">
+                    {{ tx.customer_name }}
+                </div>
+                <div v-else class="flex items-center space-x-2">
+                    <div class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></div>
+                    <span class="text-xs text-indigo-400 italic font-medium">Fetching Name...</span>
+                </div>
             </td>
             <td class="px-6 py-4">
               <span class="px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wide border transition-all duration-300"

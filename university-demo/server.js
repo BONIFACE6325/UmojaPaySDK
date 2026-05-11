@@ -190,13 +190,53 @@ app.post('/pay-ajax', async (req, res) => {
 // 4. Enrollment Status Page
 app.get('/status/:orderId', async (req, res) => {
     const db = await getDb();
-    const enrollment = await db.get(
+    let enrollment = await db.get(
         `SELECT e.*, c.name as course_name 
          FROM enrollments e 
          JOIN courses c ON e.course_id = c.id 
          WHERE e.order_id = ?`,
         req.params.orderId
     );
+
+    if (!enrollment) return res.status(404).send("Enrollment not found");
+
+    // SELF-HEALING: If pending locally, check the real-time status from TzPay Backend
+    if (enrollment.status === 'PENDING') {
+        try {
+            console.log(`[University] 🔄 SYNC ATTEMPT for ${enrollment.order_id}`);
+            const response = await require('axios').get(`${GATEWAY_URL}/payment/${enrollment.order_id}`, {
+                headers: {
+                    'Authorization': `Bearer ${API_KEY}`,
+                    'X-API-Secret': API_SECRET
+                },
+                timeout: 5000
+            });
+
+            const remoteTx = response.data;
+            console.log(`[University] 📡 BACKEND RESPONSE for ${enrollment.order_id}:`, JSON.stringify(remoteTx));
+
+            if (remoteTx && remoteTx.status !== 'PENDING') {
+                console.log(`[University] ✅ SUCCESS: Remote status is ${remoteTx.status}. Updating local DB...`);
+                const officialName = remoteTx.customer_name || enrollment.student_name;
+                
+                await db.run(
+                    'UPDATE enrollments SET status = ?, student_name = ? WHERE order_id = ?',
+                    remoteTx.status, officialName, enrollment.order_id
+                );
+
+                enrollment.status = remoteTx.status;
+                enrollment.student_name = officialName;
+            } else {
+                console.log(`[University] ⏳ Backend still says PENDING for ${enrollment.order_id}`);
+            }
+        } catch (e) {
+            console.error(`[University] ❌ SYNC ERROR for ${enrollment.order_id}:`, e.message);
+            if (e.response) {
+                console.error(`[University] Error Data:`, e.response.data);
+            }
+        }
+    }
+
     res.render('status', { enrollment });
 });
 

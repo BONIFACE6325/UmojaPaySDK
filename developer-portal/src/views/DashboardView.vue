@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue';
+import { ref, onMounted, computed } from 'vue';
 import axios from 'axios';
 import DashboardLayout from '../layouts/DashboardLayout.vue';
 import PaymentForm from '../components/PaymentForm.vue';
@@ -12,23 +12,7 @@ const env = useEnvStore();
 
 const apps = ref<any[]>([]);
 const selectedApp = ref<any>(null);
-const paymentParams = ref({
-    phone: '255714542241',
-    amount: 1000,
-    currency: 'TZS',
-    apiKey: '',
-    apiSecret: '',
-    cpClientId: localStorage.getItem('cp_client_id') || '',
-    cpApiKey: localStorage.getItem('cp_api_key') || ''
-});
 
-// Update default keys when selected app changes
-watch(selectedApp, (newApp) => {
-    if (newApp) {
-        paymentParams.value.apiKey = newApp.api_key;
-        paymentParams.value.apiSecret = newApp.api_secret;
-    }
-}, { immediate: true });
 const showCreateModal = ref(false);
 const newApp = ref({ name: '', description: '', callbackUrl: 'http://localhost:3000/callback' }); // default callback mock
 const auth = useAuthStore();
@@ -90,12 +74,42 @@ const copyToClipboard = (text: string, label: string) => {
 
 const showSecret = ref<Record<number, boolean>>({});
 
+// Environment specific parameters
+const paymentParams = computed(() => {
+    if (env.isLive) {
+        // In Live mode, we use production credentials (can be from .env or first app's live config)
+        return {
+            apiKey: 'tzp_live_90c38006ec49c81b808306e1c7f93faa', 
+            apiSecret: '7210d3086634df5ce4f3e52f285cb360f68898a66dfd4d4b67c17e7023c265c4',
+            phone: '255624061115',
+            amount: 1000,
+            currency: 'TZS',
+            cpClientId: 'IDhVQhSpW1EEpUe8d9co4vo6Jlvk1wD7',
+            cpApiKey: 'SKWpdLjsDIIBxG2pCTpYRKq55144PStwak0xw8WPzY'
+        };
+    } else {
+        // Sandbox mode uses the selected app's credentials
+        return {
+            apiKey: selectedApp.value?.api_key || '',
+            apiSecret: selectedApp.value?.api_secret || '',
+            phone: '255700000000',
+            amount: 1000,
+            currency: 'TZS',
+            cpClientId: '',
+            cpApiKey: ''
+        };
+    }
+});
+
 onMounted(async () => {
-    // Ensure token is applied to axios if it exists in store/localStorage
     if (auth.token) {
         axios.defaults.headers.common['Authorization'] = `Bearer ${auth.token}`;
     }
     await fetchApps();
+    // Default select first app
+    if (apps.value.length > 0 && !selectedApp.value) {
+        selectedApp.value = apps.value[0];
+    }
 });
 </script>
 
@@ -199,12 +213,12 @@ onMounted(async () => {
         </div>
     </div>
 
-    <!-- Testing Sandbox -->
-    <div v-if="selectedApp" class="border-t border-slate-100 pt-12 mt-12">
+    <!-- Testing Sandbox / Live Terminal -->
+    <div v-if="selectedApp || env.isLive" class="border-t border-slate-100 pt-12 mt-12">
         <div class="flex items-center space-x-3 mb-8">
             <h2 class="text-2xl font-black tracking-tight text-slate-900">
                 <span :class="env.isLive ? 'text-emerald-600' : 'text-blue-600'">{{ env.isLive ? 'Live Terminal' : 'Sandbox Explorer' }}</span>
-                <span class="text-slate-400 font-medium ml-2">for {{ selectedApp.name }}</span>
+                <span v-if="!env.isLive" class="text-slate-400 font-medium ml-2">for {{ selectedApp?.name }}</span>
             </h2>
             <span class="text-[10px] font-black px-3 py-1 rounded-full border uppercase tracking-widest"
                   :class="env.isLive ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30' : 'bg-blue-500/10 text-blue-600 border-blue-500/30'">
@@ -233,8 +247,8 @@ onMounted(async () => {
             
             <div class="col-span-1 lg:col-span-2">
                 <TransactionList 
-                  :apiKey="selectedApp.api_key" 
-                  :apiSecret="selectedApp.api_secret"
+                  :apiKey="paymentParams.apiKey" 
+                  :apiSecret="paymentParams.apiSecret"
                 />
             </div>
         </div>

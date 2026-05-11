@@ -35,7 +35,9 @@ export class GatewayService {
 
     async processPayment(data: any, app: any) {
         const db = getDb();
-        let { reference, amount, phone, provider, description } = data;
+        let { reference, amount, phone, provider, description, origin } = data;
+
+        this.log(`[Gateway] New Payment Request received from: ${origin || 'External API'}`, reference);
 
         // Validate phone number first
         if (!phone || typeof phone !== 'string') {
@@ -162,17 +164,39 @@ export class GatewayService {
                 },
                 timeout: 5000
             });
+            this.log(`[Gateway] ✅ Webhook Delivered Successfully to ${app.callback_url}`, payload.reference);
         } catch (e: any) {
+            const errorMsg = e.code === 'ECONNREFUSED' 
+                ? `Connection Refused: Target server (${app.callback_url}) is OFFLINE.` 
+                : e.message;
+            
+            this.log(`[Gateway] ❌ Webhook Delivery FAILED: ${errorMsg}`, payload.reference);
             console.error(`[Gateway] Callback failed: ${e.message}`);
         }
     }
 
     async getTransaction(reference: string, appId: number) {
         const db = getDb();
-        return await db.get(
+        const txn = await db.get(
             'SELECT * FROM transactions WHERE reference = ? AND app_id = ?',
             reference, appId
         );
+
+        const isPlaceholderName = !txn.customer_name || 
+                                txn.customer_name === 'Customer' || 
+                                txn.customer_name === 'Awaiting network response...';
+
+        if (txn && (txn.status === 'PENDING' || isPlaceholderName) && txn.gateway_secret) {
+            console.log(`[Gateway] Auto-syncing transaction for details (Ref: ${reference})`);
+            try {
+                // Return the synced result instead of the old one
+                return await this.syncTransactionStatus(reference, appId);
+            } catch (e: any) {
+                console.warn(`[Gateway] Auto-sync failed for ${reference}: ${e.message}`);
+            }
+        }
+
+        return txn;
     }
 
     async syncTransactionStatus(reference: string, appId: number) {
@@ -192,33 +216,45 @@ export class GatewayService {
         try {
             // Initialize Adapter
             const creds: ClickPesaCredentials = {
-                apiKey: 'IDhVQhSpW1EEpUe8d9co4vo6Jlvk1wD7', // This should ideally come from env or db, but for now specific to this setup
+                apiKey: 'IDhVQhSpW1EEpUe8d9co4vo6Jlvk1wD7',
                 apiSecret: txn.gateway_secret
             };
 
-            // Assume production since we have a secret, but strictly we should check valid credentials
             const adapter = new ClickPesaAdapter(creds, false);
+            
+            // SANITIZE: ClickPesa expects alphanumeric only
+            const sanitizedReference = reference.replace(/[^a-zA-Z0-9]/g, '');
+            this.log(`[Gateway] Syncing status for ${sanitizedReference} (Original: ${reference})...`, reference);
+            
+            try {
+                const statusUpdate = await adapter.queryStatus(sanitizedReference);
 
-            this.log(`[Gateway] Syncing status for ${reference}...`);
-            const statusUpdate = await adapter.queryStatus(reference);
+                if (statusUpdate.status !== txn.status || (!txn.customer_name && statusUpdate.customerName)) {
+                    this.log(`[Gateway] Updating ${reference}: ${txn.status} -> ${statusUpdate.status}`, reference);
 
-            if (statusUpdate.status !== txn.status || (!txn.customer_name && statusUpdate.customerName)) {
-                this.log(`[Gateway] Updating ${reference}: ${txn.status} -> ${statusUpdate.status}`);
+                    await db.run(
+                        'UPDATE transactions SET status = ?, transaction_id = ?, customer_name = ? WHERE reference = ?',
+                        statusUpdate.status,
+                        statusUpdate.transactionId || txn.transaction_id,
+                        statusUpdate.customerName || txn.customer_name,
+                        reference
+                    );
 
-                await db.run(
-                    'UPDATE transactions SET status = ?, transaction_id = ?, customer_name = ? WHERE reference = ?',
-                    statusUpdate.status,
-                    statusUpdate.transactionId || txn.transaction_id,
-                    statusUpdate.customerName || txn.customer_name,
-                    reference
-                );
-
-                return {
-                    ...txn,
-                    status: statusUpdate.status,
-                    customer_name: statusUpdate.customerName || txn.customer_name,
-                    message: `Status synced: ${statusUpdate.status}`
-                };
+                    return {
+                        ...txn,
+                        status: statusUpdate.status,
+                        customer_name: statusUpdate.customerName || txn.customer_name,
+                        message: `Status synced: ${statusUpdate.status}`
+                    };
+                }
+            } catch (queryError: any) {
+                // If ClickPesa explicitly says it's missing, and it's an old pending transaction, mark as FAILED
+                if (queryError.message.includes('Invalid or missing payment')) {
+                    this.log(`[Gateway] ClickPesa could not find ${sanitizedReference}. Marking as FAILED locally.`, reference);
+                    await db.run('UPDATE transactions SET status = ? WHERE reference = ?', 'FAILED', reference);
+                    return { ...txn, status: 'FAILED', message: 'Transaction not found at gateway. Marked as FAILED.' };
+                }
+                throw queryError;
             }
 
             return { ...txn, message: `Status is already up to date: ${txn.status}` };
@@ -481,11 +517,24 @@ export class GatewayService {
         // 4. Update Database
         if (mappedStatus !== txn.status || (id && !txn.transaction_id)) {
             // Robust extraction of customer name from various ClickPesa payload structures
-            const customerName = payload.customerName || 
+            let customerName = payload.customerName || 
                                payload.customer_name || 
+                               payload.payer_name ||
                                payload.customer?.customerName || 
                                payload.data?.customerName || 
+                               payload.data?.payer_name ||
+                               txn.customer_name ||
                                'Customer';
+
+            // If the provider returned the phone number as the name (common on failed txns), 
+            // and we have no better name, use 'Customer'
+            if (customerName && /^\d+$/.test(customerName.toString().replace('+', ''))) {
+                if (txn.customer_name && !/^\d+$/.test(txn.customer_name)) {
+                    customerName = txn.customer_name;
+                } else {
+                    customerName = 'Customer';
+                }
+            }
 
             this.log(`[Webhook] Updating transaction ${orderReference}: status=${mappedStatus}, transaction_id=${id}, customer=${customerName}`, orderReference);
 

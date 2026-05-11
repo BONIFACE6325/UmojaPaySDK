@@ -52,7 +52,14 @@
             <div class="bg-slate-50 rounded-3xl p-6 space-y-3 text-sm">
                 <div class="flex justify-between">
                     <span class="text-slate-400 font-bold uppercase text-[10px] tracking-widest">Student</span>
-                    <span class="font-bold text-slate-900"><%= enrollment.student_name %></span>
+                    <span class="font-bold text-slate-900 flex items-center">
+                        <% if (enrollment.student_name === 'Awaiting network response...' || enrollment.student_name === 'Customer') { %>
+                            <span class="inline-block w-2 h-2 bg-indigo-500 rounded-full animate-pulse mr-2"></span>
+                            <span class="text-indigo-400 italic font-medium">Fetching Name...</span>
+                        <% } else { %>
+                            <%= enrollment.student_name %>
+                        <% } %>
+                    </span>
                 </div>
                 <div class="flex justify-between border-t border-slate-200/50 pt-3">
                     <span class="text-slate-400 font-bold uppercase text-[10px] tracking-widest">Course</span>
@@ -66,16 +73,22 @@
 
             <!-- Actions -->
             <div class="space-y-3">
-                <% if (enrollment.status === 'SUCCESS') { %>
+                <% if (enrollment.status === 'SUCCESS' && enrollment.student_name !== 'Awaiting network response...' && enrollment.student_name !== 'Customer') { %>
                     <a href="/receipt/<%= enrollment.order_id %>" class="block w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black text-center py-4 rounded-2xl shadow-xl shadow-emerald-500/20 transition-all">
                         Download Admission Letter
                     </a>
-                <% } else if (enrollment.status === 'PENDING') { %>
+                <% } else { %>
                     <button onclick="location.reload()" class="block w-full bg-indigo-600 hover:bg-indigo-700 text-white font-black py-4 rounded-2xl shadow-xl shadow-indigo-500/20 transition-all">
                         Refresh Status
                     </button>
                     <script>
-                        setTimeout(() => location.reload(), 5000);
+                        // Keep reloading if pending OR name is not yet found
+                        const isPending = "<%= enrollment.status %>" === 'PENDING';
+                        const isNoName = "<%= enrollment.student_name %>" === 'Awaiting network response...' || "<%= enrollment.student_name %>" === 'Customer';
+                        
+                        if (isPending || isNoName) {
+                            setTimeout(() => location.reload(), 5000);
+                        }
                     </script>
                 <% } %>
                 
