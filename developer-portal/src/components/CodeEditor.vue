@@ -414,7 +414,7 @@ const runCode = async () => {
 </script>
 
 <template>
-  <div class="bg-white rounded-[2rem] border border-slate-100 overflow-hidden shadow-2xl shadow-slate-200/50">
+  <div class="bg-white rounded-[2rem] border border-slate-100 overflow-hidden shadow-2xl shadow-slate-200/50 h-full flex flex-col">
     <!-- Header -->
     <div class="px-8 py-6 border-b border-slate-100 bg-slate-50/50 backdrop-blur-md">
       <h3 class="text-xl font-black tracking-tight text-slate-900 flex items-center space-x-2">
@@ -442,14 +442,14 @@ const runCode = async () => {
     </div>
 
     <!-- Code Editor -->
-    <div class="p-6 bg-white">
-      <div class="relative group/editor h-80 overflow-hidden rounded-[2rem] border border-slate-200 shadow-2xl bg-[#0d0d12]">
+    <div class="p-6 bg-white flex-1 flex flex-col min-h-[500px]">
+      <div class="relative group/editor h-[500px] overflow-hidden rounded-[2.5rem] border border-slate-200 shadow-2xl bg-[#0d0d12] flex-1">
         <!-- Floating Toolbar -->
-        <div class="absolute top-4 right-4 z-20 flex items-center bg-slate-900/90 backdrop-blur-xl rounded-[1.25rem] p-2 border border-white/10 shadow-2xl">
+        <div class="absolute top-6 right-6 z-20 flex items-center bg-slate-900/90 backdrop-blur-xl rounded-[1.5rem] p-2.5 border border-white/10 shadow-2xl">
           <!-- Copy Button -->
           <button
             @click="copyCode"
-            class="p-2.5 px-4 rounded-xl transition-all relative group/copy active:scale-95 flex items-center space-x-2"
+            class="p-2.5 px-5 rounded-xl transition-all relative group/copy active:scale-95 flex items-center space-x-2"
             :class="isCopied ? 'text-emerald-400 bg-emerald-500/20' : 'text-slate-400 hover:text-white hover:bg-white/10'"
           >
             <svg v-if="isCopied" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
@@ -457,13 +457,13 @@ const runCode = async () => {
             <span class="text-[10px] font-black uppercase tracking-widest">{{ isCopied ? 'Copied' : 'Copy' }}</span>
           </button>
 
-          <div class="w-px h-4 bg-white/10 mx-1"></div>
+          <div class="w-px h-5 bg-white/10 mx-1"></div>
 
           <!-- Run Button -->
           <button
             @click="runCode"
             :disabled="isRunning"
-            class="p-2.5 px-4 rounded-xl transition-all relative group/run active:scale-95 flex items-center space-x-2 min-w-[5rem] justify-center"
+            class="p-2.5 px-5 rounded-xl transition-all relative group/run active:scale-95 flex items-center space-x-2 min-w-[5.5rem] justify-center"
             :class="isRunning ? 'text-blue-400' : 'text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 hover:text-emerald-300'"
           >
             <svg v-if="isRunning" class="w-4 h-4 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
@@ -473,7 +473,7 @@ const runCode = async () => {
         </div>
         <pre
           ref="highlightRef"
-          class="absolute inset-0 w-full h-full p-6 m-0 font-mono text-sm leading-relaxed whitespace-pre overflow-hidden pointer-events-none z-0 hl-theme"
+          class="absolute inset-0 w-full h-full p-8 m-0 font-mono text-sm leading-relaxed whitespace-pre overflow-hidden pointer-events-none z-0 hl-theme"
           v-html="highlightedCode"
         ></pre>
 
@@ -483,26 +483,26 @@ const runCode = async () => {
           v-model="codeContent"
           @input="() => { parseAndSync(); syncScroll(); }"
           @scroll="syncScroll"
-          class="absolute inset-0 w-full h-full bg-transparent text-transparent caret-white font-mono text-sm p-6 leading-relaxed focus:outline-none resize-none z-10 transition-all"
+          class="absolute inset-0 w-full h-full bg-transparent text-transparent caret-white font-mono text-sm p-8 leading-relaxed focus:outline-none resize-none z-10 transition-all"
           spellcheck="false"
         ></textarea>
         
       </div>
 
       <!-- Output Console -->
-      <div v-if="output" class="mt-4 bg-[#0d0d12] border border-slate-800 rounded-2xl p-6 font-mono text-xs text-slate-300 whitespace-pre-wrap max-h-48 overflow-y-auto shadow-inner custom-scrollbar">
+      <div v-if="output" class="mt-4 bg-[#0d0d12] border border-slate-800 rounded-[1.5rem] p-6 font-mono text-[11px] text-slate-300 whitespace-pre-wrap max-h-48 overflow-y-auto shadow-inner custom-scrollbar">
         {{ output }}
       </div>
     </div>
 
     <!-- Info Footer -->
-    <div class="px-8 py-5 bg-slate-50/50 border-t border-slate-100">
-      <div class="flex items-start space-x-3 text-[10px]">
-        <svg class="w-4 h-4 text-emerald-600 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <div class="px-8 py-3 bg-slate-50/50 border-t border-slate-100">
+      <div class="flex items-center space-x-2 text-[8px]">
+        <svg class="w-3 h-3 text-emerald-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
         </svg>
-        <p class="leading-relaxed text-slate-500 font-bold uppercase tracking-widest">
-          <span class="text-slate-900">Pro Tip:</span> Edit the code above to customize amount, phone number, or provider. Click "Execute" to trigger a real USSD push (in {{ env.currentEnv }} mode).
+        <p class="leading-none text-slate-400 font-bold uppercase tracking-[0.15em]">
+          <span class="text-slate-600">Pro Tip:</span> Edit parameters in the code. Run to test real-time USSD flow.
         </p>
       </div>
     </div>

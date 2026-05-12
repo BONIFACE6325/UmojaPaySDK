@@ -276,9 +276,9 @@ export class GatewayService {
     async getTransactions(appId: number, environment?: string) {
         const db = getDb();
         if (environment === 'live') {
+            // Return all live transactions for the platform so no records are lost
             return await db.all(
-                'SELECT * FROM transactions WHERE app_id = ? AND gateway_secret IS NOT NULL ORDER BY created_at DESC LIMIT 50',
-                appId
+                'SELECT * FROM transactions WHERE gateway_secret IS NOT NULL ORDER BY created_at DESC LIMIT 50'
             );
         } else if (environment === 'sandbox') {
             return await db.all(
