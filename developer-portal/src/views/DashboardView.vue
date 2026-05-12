@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, computed, watch } from 'vue';
 import axios from 'axios';
 import DashboardLayout from '../layouts/DashboardLayout.vue';
 import PaymentForm from '../components/PaymentForm.vue';
@@ -20,6 +20,15 @@ const auth = useAuthStore();
 // Configure Axios for this view
 axios.defaults.headers.common['Authorization'] = `Bearer ${auth.token}`;
 
+// Shared Payment Form State (for sync between Form and Code Editor)
+const paymentForm = ref({
+    phone: '255754000000',
+    amount: 1000,
+    currency: 'TZS',
+    cpClientId: localStorage.getItem('cp_client_id') || '',
+    cpApiKey: localStorage.getItem('cp_api_key') || ''
+});
+
 // Toast Logic
 const toast = ref<{ message: string, type: 'success' | 'error' } | null>(null);
 const showToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -31,22 +40,24 @@ const showToast = (message: string, type: 'success' | 'error' = 'success') => {
 
 const fetchApps = async () => {
     try {
-        const res = await axios.get('http://localhost:4000/auth/apps');
+        const res = await axios.get('http://127.0.0.1:4000/auth/apps');
         console.log('[Dashboard] Apps fetched:', res.data);
         apps.value = res.data;
         // Auto-select first app if none selected
         if (apps.value.length > 0 && !selectedApp.value) {
             selectedApp.value = apps.value[0];
         }
-    } catch (e) {
+    } catch (e: any) {
         console.error('[Dashboard] Fetch Apps Failed:', e);
-        showToast('Failed to fetch apps', 'error');
+        console.error('[Dashboard] Error Response:', e.response?.data);
+        console.error('[Dashboard] Error Status:', e.response?.status);
+        showToast(`Failed to fetch apps: ${e.response?.data?.error || e.message}`, 'error');
     }
 };
 
 const createApp = async () => {
     try {
-        await axios.post('http://localhost:4000/auth/apps', newApp.value);
+        await axios.post('http://127.0.0.1:4000/auth/apps', newApp.value);
         showCreateModal.value = false;
         showToast('App created successfully!');
         await fetchApps();
@@ -58,12 +69,25 @@ const createApp = async () => {
 const deleteApp = async (id: number) => {
     if (!confirm('Are you sure you want to delete this app? All associated transactions will be permanently deleted.')) return;
     try {
-        await axios.delete(`http://localhost:4000/auth/apps/${id}`);
+        await axios.delete(`http://127.0.0.1:4000/auth/apps/${id}`);
         if (selectedApp.value?.id === id) selectedApp.value = null;
         showToast('App deleted successfully!');
         await fetchApps();
     } catch (e) {
         showToast('Failed to delete app', 'error');
+    }
+};
+
+const updateApp = async () => {
+    if (!selectedApp.value) return;
+    try {
+        await axios.patch(`http://127.0.0.1:4000/auth/apps/${selectedApp.value.id}`, {
+            callback_url: selectedApp.value.callback_url
+        });
+        showToast('Settings updated successfully!');
+        await fetchApps();
+    } catch (e) {
+        showToast('Failed to update settings', 'error');
     }
 };
 
@@ -75,30 +99,18 @@ const copyToClipboard = (text: string, label: string) => {
 const showSecret = ref<Record<number, boolean>>({});
 
 // Environment specific parameters
+// Environment specific parameters (Computed credentials, reactive inputs)
 const paymentParams = computed(() => {
-    if (env.isLive) {
-        // In Live mode, we use production credentials (can be from .env or first app's live config)
-        return {
-            apiKey: 'tzp_live_90c38006ec49c81b808306e1c7f93faa', 
-            apiSecret: '7210d3086634df5ce4f3e52f285cb360f68898a66dfd4d4b67c17e7023c265c4',
-            phone: '255624061115',
-            amount: 1000,
-            currency: 'TZS',
-            cpClientId: 'IDhVQhSpW1EEpUe8d9co4vo6Jlvk1wD7',
-            cpApiKey: 'SKWpdLjsDIIBxG2pCTpYRKq55144PStwak0xw8WPzY'
-        };
-    } else {
-        // Sandbox mode uses the selected app's credentials
-        return {
-            apiKey: selectedApp.value?.api_key || '',
-            apiSecret: selectedApp.value?.api_secret || '',
-            phone: '255700000000',
-            amount: 1000,
-            currency: 'TZS',
-            cpClientId: '',
-            cpApiKey: ''
-        };
-    }
+    const isLive = env.isLive;
+    return {
+        apiKey: isLive ? 'tzp_live_90c38006ec49c81b808306e1c7f93faa' : (selectedApp.value?.api_key || ''),
+        apiSecret: isLive ? '7210d3086634df5ce4f3e52f285cb360f68898a66dfd4d4b67c17e7023c265c4' : (selectedApp.value?.api_secret || ''),
+        phone: paymentForm.value.phone,
+        amount: paymentForm.value.amount,
+        currency: paymentForm.value.currency,
+        cpClientId: paymentForm.value.cpClientId,
+        cpApiKey: paymentForm.value.cpApiKey
+    };
 });
 
 onMounted(async () => {
@@ -111,10 +123,55 @@ onMounted(async () => {
         selectedApp.value = apps.value[0];
     }
 });
+
+// Watch for environment changes to refresh data
+watch(() => env.currentEnv, async () => {
+    console.log('[Dashboard] Environment changed to:', env.currentEnv);
+    selectedApp.value = null; // Reset selection
+    await fetchApps();
+    
+    // Reset phone if switching environments for better demo feel
+    if (env.isLive) {
+        paymentForm.value.phone = '255624061115';
+    } else {
+        paymentForm.value.phone = '255700000000';
+    }
+});
+
+// Auto-normalize phone number (0 -> 255) live
+watch(() => paymentForm.value.phone, (newVal) => {
+    if (newVal.startsWith('0')) {
+        paymentForm.value.phone = '255' + newVal.substring(1);
+    }
+});
+const confirmEnvChange = async () => {
+    const targetMode = env.isSandbox ? 'live' : 'sandbox';
+    
+    if (targetMode === 'live') {
+        const result = await (window as any).Swal.fire({
+            title: 'Switch to Live Mode?',
+            text: 'Warning: You are about to enter the production environment. Real money will be deducted for any transactions processed here.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#059669',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'Yes, I Understand',
+            background: '#ffffff',
+            customClass: {
+                popup: 'rounded-[2rem]'
+            }
+        });
+        
+        if (!result.isConfirmed) return;
+    }
+    
+    env.toggleEnv();
+    window.location.reload();
+};
 </script>
 
 <template>
-  <DashboardLayout>
+  <DashboardLayout :key="$route.path">
     <!-- Toast Notification -->
     <Transition name="toast">
         <div v-if="toast" 
@@ -126,28 +183,33 @@ onMounted(async () => {
         </div>
     </Transition>
 
-    <!-- Header Actions (Visible in Sandbox or as simple header in Live) -->
-    <div class="flex justify-between items-end mb-10">
-      <div v-if="env.isSandbox">
-         <h2 class="text-2xl font-black tracking-tight flex items-center space-x-2 text-slate-900">
-            <span>My Applications</span>
-            <span class="text-[10px] bg-blue-500/10 text-blue-600 border border-blue-500/20 px-2 py-0.5 rounded-full uppercase tracking-widest">Sandbox Mode</span>
+    <!-- Header Actions -->
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 mb-10">
+      <div>
+         <h2 class="text-3xl font-black tracking-tight text-slate-900 flex items-center gap-3">
+            <span v-if="env.isSandbox" class="text-blue-600">Sandbox Applications</span>
+            <span v-else class="text-emerald-600">Production Terminal</span>
+            <span class="text-[10px] px-3 py-1 rounded-full uppercase tracking-widest border" :class="env.isLive ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' : 'bg-blue-500/10 text-blue-600 border-blue-500/20'">
+               {{ env.currentEnv }} active
+            </span>
          </h2>
-         <p class="text-slate-500 text-sm font-medium mt-1">Manage credentials and monitor API activity</p>
-      </div>
-      <div v-else class="animate-fade-in">
-         <h2 class="text-3xl font-black tracking-tight text-emerald-600 flex items-center">
-            <svg class="w-8 h-8 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-9.618 5.04 11.954 11.954 0 00-3.342 9.67c1.601 5.148 5.118 8.367 10.96 11.344 5.842-2.977 9.359-6.196 10.96-11.344a11.954 11.954 0 00-3.342-9.67z"></path></svg>
-            Production Terminal
-         </h2>
-         <p class="text-slate-500 text-sm font-medium mt-1">Ready for real-money USSD settlements via ClickPesa</p>
+         <p class="text-slate-500 text-sm font-medium mt-1">
+            {{ env.isLive ? 'Manage real-money USSD settlements via ClickPesa Gateway.' : 'Manage test credentials and simulate API requests.' }}
+         </p>
       </div>
 
-      <button v-if="env.isSandbox" @click="showCreateModal = true" 
-              class="group relative flex items-center space-x-2 px-6 py-3 rounded-2xl font-black text-sm transition-all duration-300 overflow-hidden bg-blue-600 hover:bg-blue-700 text-white shadow-xl shadow-blue-500/20">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 4v16m8-8H4"></path></svg>
-        <span>New Project</span>
-      </button>
+      <div class="flex items-center gap-4">
+          <!-- Emergency Toggle (Plan B) -->
+          <button @click="confirmEnvChange()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-600 transition-all">
+             Switch to {{ env.isLive ? 'Sandbox' : 'Live' }}
+          </button>
+          
+          <button v-if="env.isSandbox" @click="showCreateModal = true" 
+                  class="flex items-center space-x-2 px-6 py-3 rounded-2xl font-black text-sm bg-blue-600 hover:bg-blue-700 text-white shadow-xl shadow-blue-500/20 transition-all">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 4v16m8-8H4"></path></svg>
+            <span>New Project</span>
+          </button>
+      </div>
     </div>
 
      <!-- Project List (Only in Sandbox) -->
@@ -190,15 +252,19 @@ onMounted(async () => {
                     <div class="truncate mr-12">
                         <span class="text-slate-400 select-none">SECRET: </span> 
                         <span v-if="showSecret[app.id]">{{ app.api_secret }}</span>
-                        <span v-else>••••••••••••••••••••••••••••••••</span>
-                    </div>
-                    <div class="flex items-center space-x-1 absolute right-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <span v-else>••••••••••••••••••••••�                    <div class="flex items-center space-x-1 absolute right-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button @click.stop="openSettings(app)" class="bg-white border border-slate-200 p-1 rounded hover:text-blue-600 shadow-sm title='Settings'">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                        </button>
                         <button @click.stop="showSecret[app.id] = !showSecret[app.id]" class="bg-white border border-slate-200 p-1 rounded hover:text-emerald-600 shadow-sm">
                             <svg v-if="showSecret[app.id]" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"></path></svg>
-                            <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                            <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268-2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
                         </button>
                         <button @click.stop="copyToClipboard(app.api_secret, 'API Secret')" class="bg-white border border-slate-200 p-1 rounded hover:text-emerald-600 shadow-sm">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                        </button>
+                    </div>
+g>
                         </button>
                     </div>
                 </div>
@@ -210,6 +276,38 @@ onMounted(async () => {
             <div class="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl">📁</div>
             <p class="font-bold underline">No applications yet.</p>
             <p class="text-xs uppercase tracking-widest mt-1 opacity-60">Create one to get started.</p>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div v-if="showSettingsModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <div class="bg-white p-8 rounded-[2.5rem] w-full max-w-lg border border-slate-100 shadow-2xl relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-blue-600 to-indigo-600"></div>
+            
+            <div class="flex justify-between items-start mb-8">
+                <div>
+                    <h3 class="text-2xl font-black text-slate-900">App Settings</h3>
+                    <p class="text-slate-500 text-sm font-medium">Configure integration for {{ editingApp?.name }}</p>
+                </div>
+                <button @click="showSettingsModal = false" class="text-slate-400 hover:text-slate-600">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+
+            <form @submit.prevent="updateApp" class="space-y-6">
+                <div class="space-y-2">
+                    <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Webhook / Callback URL</label>
+                    <input v-model="editingApp.callback_url" placeholder="https://..." class="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-slate-900 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500/50 outline-none transition-all font-mono text-sm" required />
+                    <p class="text-[10px] text-slate-400 italic">This URL will receive a POST request whenever a payment is completed.</p>
+                </div>
+                
+                <div class="flex justify-end pt-4 space-x-4">
+                    <button type="button" @click="showSettingsModal = false" class="px-6 py-3 text-sm font-bold text-slate-400 hover:text-slate-900 transition-colors">Cancel</button>
+                    <button type="submit" class="px-8 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-2xl font-black text-sm transition-all shadow-xl shadow-blue-500/20">
+                        Update Webhook
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -228,21 +326,21 @@ onMounted(async () => {
         
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
             <PaymentForm 
-              v-model:phone="paymentParams.phone"
-              v-model:amount="paymentParams.amount"
-              v-model:currency="paymentParams.currency"
-              v-model:cpClientId="paymentParams.cpClientId"
-              v-model:cpApiKey="paymentParams.cpApiKey"
+              v-model:phone="paymentForm.phone"
+              v-model:amount="paymentForm.amount"
+              v-model:currency="paymentForm.currency"
+              v-model:cpClientId="paymentForm.cpClientId"
+              v-model:cpApiKey="paymentForm.cpApiKey"
               :apiKey="paymentParams.apiKey" 
               :apiSecret="paymentParams.apiSecret" 
             />
             <CodeEditor 
-              v-model:phone="paymentParams.phone"
-              v-model:amount="paymentParams.amount"
-              v-model:cpClientId="paymentParams.cpClientId"
-              v-model:cpApiKey="paymentParams.cpApiKey"
-              v-model:apiKey="paymentParams.apiKey"
-              v-model:apiSecret="paymentParams.apiSecret"
+              v-model:phone="paymentForm.phone"
+              v-model:amount="paymentForm.amount"
+              v-model:cpClientId="paymentForm.cpClientId"
+              v-model:cpApiKey="paymentForm.cpApiKey"
+              :apiKey="paymentParams.apiKey"
+              :apiSecret="paymentParams.apiSecret"
             />
             
             <div class="col-span-1 lg:col-span-2">

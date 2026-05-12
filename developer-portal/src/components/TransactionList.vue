@@ -24,6 +24,7 @@ const transactions = ref<Transaction[]>([]);
 const currentPage = ref(1);
 const itemsPerPage = 10;
 const pollTimer = ref<any>(null);
+const pollInterval = ref<any>(null);
 
 const clearAllTransactions = async () => {
     const result = await (window as any).Swal.fire({
@@ -42,7 +43,7 @@ const clearAllTransactions = async () => {
 
     if (result.isConfirmed) {
         try {
-            await axios.get('http://localhost:4000/api/clear-all');
+            await axios.get('http://127.0.0.1:4000/api/clear-all');
             await fetchTransactions();
             (window as any).Swal.fire({
                 title: 'Cleared!',
@@ -59,7 +60,7 @@ const clearAllTransactions = async () => {
 const fetchTransactions = async () => {
     if(!props.apiKey) return;
     try {
-        const response = await axios.get(`http://localhost:4000/api/transactions?environment=${env.currentEnv}`, {
+        const response = await axios.get(`http://127.0.0.1:4000/api/transactions?environment=${env.currentEnv}`, {
             headers: { 
                 'Authorization': `Bearer ${props.apiKey}`,
                 'X-API-Secret': props.apiSecret
@@ -68,20 +69,24 @@ const fetchTransactions = async () => {
         
         transactions.value = response.data;
 
-        // Check if we need to poll again (only if placeholders exist)
+        // Intelligent Polling: 
+        // If we have placeholders, poll faster (2s). 
+        // Otherwise, just a regular background refresh (10s).
         const hasPlaceholders = transactions.value.some(t => 
             !t.customer_name || 
             t.customer_name === 'Customer' || 
-            t.customer_name === 'Awaiting network response...'
+            t.customer_name === 'Awaiting network response...' ||
+            t.customer_name === 'TzPay User'
         );
 
-        if (hasPlaceholders) {
-            // Poll after 3 seconds
-            if (pollTimer.value) clearTimeout(pollTimer.value);
-            pollTimer.value = setTimeout(fetchTransactions, 3000);
-        }
-    } catch (e) {
+        if (pollInterval.value) clearInterval(pollInterval.value);
+        
+        const nextInterval = hasPlaceholders ? 2000 : 10000;
+        pollInterval.value = setInterval(fetchTransactions, nextInterval);
+        
+    } catch (e: any) {
         console.error("Failed to fetch transactions", e);
+        console.error("Transaction Fetch Error Details:", e.response?.data);
     }
 };
 
@@ -102,7 +107,7 @@ onUnmounted(() => {
 
 const viewLogs = async (reference: string) => {
     try {
-        const res = await axios.get(`http://localhost:4000/api/transactions/${reference}/logs`, {
+        const res = await axios.get(`http://127.0.0.1:4000/api/transactions/${reference}/logs`, {
             headers: { 
                 'Authorization': `Bearer ${props.apiKey}`,
                 'X-API-Secret': props.apiSecret
@@ -163,7 +168,7 @@ const viewLogs = async (reference: string) => {
 const syncStatus = async (reference: string) => {
     if(!props.apiKey) return;
     try {
-        await axios.post(`http://localhost:4000/api/payment/${reference}/sync`, {}, {
+        await axios.post(`http://127.0.0.1:4000/api/payment/${reference}/sync`, {}, {
             headers: { 
                 'Authorization': `Bearer ${props.apiKey}`,
                 'X-API-Secret': props.apiSecret
@@ -205,11 +210,11 @@ watch(() => props.apiKey, () => {
 
 onMounted(() => {
     fetchTransactions();
-    interval = setInterval(fetchTransactions, 2000); // Poll every 2s
 });
 
 onUnmounted(() => {
-    clearInterval(interval);
+    if (pollInterval.value) clearInterval(pollInterval.value);
+    if (pollTimer.value) clearTimeout(pollTimer.value);
 });
 </script>
 
@@ -265,7 +270,7 @@ onUnmounted(() => {
                 </div>
             </td>
             <td class="px-6 py-4">
-                <div v-if="tx.customer_name && tx.customer_name !== 'Customer' && tx.customer_name !== 'Awaiting network response...'" class="text-sm font-bold text-slate-900">
+                <div v-if="tx.customer_name && !['Customer', 'Awaiting network response...', 'TzPay User', 'Unknown'].includes(tx.customer_name)" class="text-sm font-bold text-slate-900">
                     {{ tx.customer_name }}
                 </div>
                 <div v-else class="flex items-center space-x-2">

@@ -48,4 +48,27 @@ export class AppService {
 
         return { message: "Application and associated transactions deleted successfully" };
     }
+
+    async updateApplication(developerId: number, appId: number, data: any) {
+        const db = getDb();
+        console.log(`[AppService] Updating app ID: ${appId} for Dev: ${developerId}`, data);
+        
+        const app = await db.get('SELECT * FROM applications WHERE id = ? AND developer_id = ?', appId, developerId);
+        if (!app) throw new Error("Application not found or unauthorized");
+
+        const name = data.name;
+        const description = data.description;
+        const callbackUrl = data.callback_url || data.callbackUrl; // Handle both formats
+        
+        await db.run(
+            `UPDATE applications SET 
+                name = COALESCE(?, name), 
+                description = COALESCE(?, description), 
+                callback_url = COALESCE(?, callback_url)
+             WHERE id = ?`,
+            name || null, description || null, callbackUrl || null, appId
+        );
+
+        return { message: "Application updated successfully" };
+    }
 }

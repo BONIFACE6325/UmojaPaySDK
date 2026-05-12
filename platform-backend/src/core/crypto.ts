@@ -18,7 +18,13 @@ export const generateApiSecret = () => {
 };
 
 export const signRequest = (payload: any, secret: string) => {
+    // Sort keys alphabetically to ensure consistent signature across languages
+    const sortedPayload = Object.keys(payload).sort().reduce((acc: any, key) => {
+        acc[key] = payload[key];
+        return acc;
+    }, {});
+
     return crypto.createHmac('sha256', secret)
-        .update(JSON.stringify(payload))
+        .update(JSON.stringify(sortedPayload))
         .digest('hex');
 };

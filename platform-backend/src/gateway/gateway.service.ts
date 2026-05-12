@@ -7,6 +7,7 @@ import path from 'path';
 import { detectProvider, isValidTanzaniaPhone } from '../utils/providerDetection';
 import { ClickPesaAdapter } from '../../../sdk-js/src/adapters/clickpesa.adapter';
 import { ClickPesaCredentials } from '../../../sdk-js/src/types/credentials';
+import { MnoFactory } from './mno.adapters';
 
 export class GatewayService {
     private static logBuffer: string[] = [];
@@ -97,48 +98,55 @@ export class GatewayService {
 
     private async simulateProviderFlow(transactionId: string, app: any, _originalData: any) {
         const db = getDb();
+        const ref = _originalData.reference;
 
-        // 1. Immediate validation for simulation
-        const isPhoneValid = /^255[0-9]{9}$/.test(_originalData.phone);
-        if (!isPhoneValid) {
-            await db.run('UPDATE transactions SET status = ? WHERE transaction_id = ?', 'FAILED', transactionId);
+        try {
+            // 1. Immediate validation
+            const isPhoneValid = /^255[0-9]{9}$/.test(_originalData.phone);
+            if (!isPhoneValid) {
+                this.log(`[Sandbox] ❌ VALIDATION ERROR: Invalid phone number format.`, ref);
+                await db.run('UPDATE transactions SET status = ? WHERE transaction_id = ?', 'FAILED', transactionId);
+                return;
+            }
+
+            // STAGE 1: Handshake with Provider (ClickPesa)
+            this.log(`[Sandbox] 📡 STAGE 1: Forwarding request to Provider (ClickPesa Simulation)...`, ref);
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            this.log(`[Sandbox] ✅ PROVIDER ACK: Request received by ClickPesa Gateway.`, ref);
+
+            // STAGE 2 & 3: Delegate to specific MNO Adapter
+            const mnoAdapter = MnoFactory.getAdapter(_originalData.provider);
+            this.log(`[Sandbox] 📤 STAGE 2: Dispatching request to ${mnoAdapter.providerName} virtual gateway...`, ref);
+            
+            const mnoResponse = await mnoAdapter.processPush(_originalData.phone, _originalData.amount, ref);
+
+            // STAGE 4: Final Settlement
+            const status = mnoResponse.status;
+            const message = mnoResponse.message;
+
+            this.log(`[Sandbox] 🏁 STAGE 3: Settlement complete. Status: ${status}`, ref);
+            
+            await db.run(
+                'UPDATE transactions SET status = ? WHERE transaction_id = ?',
+                status, transactionId
+            );
+
+            // Send Callback
             if (app.callback_url) {
                 await this.sendCallback(app, {
                     transactionId,
-                    reference: _originalData.reference,
-                    status: 'FAILED',
+                    reference: ref,
+                    status,
                     phone: _originalData.phone,
                     provider: _originalData.provider,
-                    message: 'Invalid phone number format. Expected 255XXXXXXXXX'
+                    message,
+                    network_ref: mnoResponse.network_ref
                 });
             }
-            return;
-        }
 
-        // Artificial Delay (3-5 seconds for faster testing)
-        const delay = Math.floor(Math.random() * 2000) + 3000;
-        await new Promise(resolve => setTimeout(resolve, delay));
-
-        // Random Outcome (90% Success)
-        const status = Math.random() > 0.1 ? 'SUCCESS' : 'FAILED';
-        const message = status === 'SUCCESS' ? 'Payment completed successfully' : 'Transaction failed: Insufficient wallet balance';
-
-        // Update DB
-        await db.run(
-            'UPDATE transactions SET status = ? WHERE transaction_id = ?',
-            status, transactionId
-        );
-
-        // Send Callback if URL exists
-        if (app.callback_url) {
-            await this.sendCallback(app, {
-                transactionId,
-                reference: _originalData.reference,
-                status,
-                phone: _originalData.phone, // Include phone in callback
-                provider: _originalData.provider,
-                message
-            });
+        } catch (error: any) {
+            this.log(`[Sandbox] 🚨 CRITICAL ERROR: ${error.message}`, ref);
+            await db.run('UPDATE transactions SET status = ? WHERE transaction_id = ?', 'FAILED', transactionId);
         }
     }
 
@@ -168,10 +176,9 @@ export class GatewayService {
         } catch (e: any) {
             const errorMsg = e.code === 'ECONNREFUSED' 
                 ? `Connection Refused: Target server (${app.callback_url}) is OFFLINE.` 
-                : e.message;
+                : `Delivery Failed: ${e.message}`;
             
-            this.log(`[Gateway] ❌ Webhook Delivery FAILED: ${errorMsg}`, payload.reference);
-            console.error(`[Gateway] Callback failed: ${e.message}`);
+            this.log(`[Gateway] ❌ WEBHOOK ERROR: ${errorMsg}`, payload.reference);
         }
     }
 
@@ -468,12 +475,15 @@ export class GatewayService {
         }
 
         const { orderReference, status, id } = payload;
+        const reference = orderReference || id;
 
         if (!orderReference && !id) {
             throw new Error('Missing both orderReference and id in webhook payload');
         }
 
-        this.log(`[Webhook] Notification for Ref:${orderReference} / ID:${id}: Status=${status}`, orderReference);
+        this.log(`[Webhook] STEP 1: New Notification Received for Reference: ${reference}`, reference);
+        this.log(`[Webhook] RAW DATA: ${JSON.stringify(payload)}`, reference);
+        this.log(`[Webhook] STATUS REPORTED: ${status}`, reference);
 
         // 1. Find transaction
         // First try finding by ClickPesa's ID (which we store as transaction_id)
@@ -494,14 +504,16 @@ export class GatewayService {
 
         // 2. Verify Signature
         if (txn.gateway_secret) {
+            this.log(`[Webhook] STEP 2: Verifying HMAC-SHA256 Signature...`, orderReference);
             const isValid = this.verifyClickPesaSignature(txn.gateway_secret, payload);
             if (!isValid) {
+                this.log(`[Webhook] FAIL: Signature mismatch for ${orderReference}`, orderReference);
                 console.error(`[Webhook] Invalid signature for reference: ${orderReference}`);
                 throw new Error('Invalid signature');
             }
-            this.log(`[Webhook] Signature verified for ${orderReference}`, orderReference);
+            this.log(`[Webhook] SUCCESS: Signature verified for ${orderReference}`, orderReference);
         } else {
-            this.log(`[Webhook] No gateway secret stored for ${orderReference}. Skipping verification.`, orderReference);
+            this.log(`[Webhook] STEP 2: Skip Verification (No secret stored for ${orderReference})`, orderReference);
         }
 
         // 3. Map Status
@@ -536,12 +548,17 @@ export class GatewayService {
                 }
             }
 
-            this.log(`[Webhook] Updating transaction ${orderReference}: status=${mappedStatus}, transaction_id=${id}, customer=${customerName}`, orderReference);
+            this.log(`[Webhook] STEP 4: Persisting Status & Metadata...`, orderReference);
+            this.log(`[Webhook] RESOLVED NAME: ${customerName}`, orderReference);
+            this.log(`[Webhook] MAPPED STATUS: ${mappedStatus}`, orderReference);
+            this.log(`[Webhook] CLICKPESA ID: ${id || txn.transaction_id}`, orderReference);
 
             await db.run(
                 'UPDATE transactions SET status = ?, transaction_id = ?, customer_name = ? WHERE reference = ?',
                 mappedStatus, id || txn.transaction_id, customerName, orderReference
             );
+            
+            this.log(`[Webhook] SUCCESS: Database record updated for ${orderReference}`, orderReference);
 
             // 5. Trigger App Callback if URL exists
             const app = await db.get('SELECT * FROM applications WHERE id = ?', txn.app_id);

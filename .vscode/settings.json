@@ -1,0 +1,16 @@
+{
+    "python.defaultInterpreterPath": "/opt/lampp/htdocs/Tzpay library/venv/bin/python",
+    "python.analysis.extraPaths": [
+        "/opt/lampp/htdocs/Tzpay library/sdk-py"
+    ],
+    "python.analysis.diagnosticMode": "workspace",
+    "python.analysis.typeCheckingMode": "basic",
+    "java.jdt.ls.java.home": "/opt/java/jdk-17.0.19+10",
+    "java.configuration.runtimes": [
+        {
+            "name": "JavaSE-17",
+            "path": "/opt/java/jdk-17.0.19+10",
+            "default": true
+        }
+    ]
+}

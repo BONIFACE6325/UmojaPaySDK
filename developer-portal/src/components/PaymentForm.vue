@@ -22,8 +22,6 @@ const reference = ref('');
 const loading = ref(false);
 const status = ref('');
 const resultMessage = ref('');
-const logs = ref<string[]>([]);
-const pollingLogs = ref(false);
 const autoClearTimer = ref<any>(null);
 
 // Auto-normalize phone number (0 -> 255)
@@ -38,32 +36,14 @@ watch(() => props.phone, (newVal) => {
 watch(() => props.cpClientId, (val) => localStorage.setItem('cp_client_id', val));
 watch(() => props.cpApiKey, (val) => localStorage.setItem('cp_api_key', val));
 
-const fetchLogs = async () => {
-  try {
-    const res = await axios.get('http://127.0.0.1:4000/api/logs');
-    logs.value = res.data;
-  } catch (e) {
-    console.error('Failed to fetch logs');
-  }
-};
+// Logs are now handled per-transaction in TransactionList.vue
 
 const pay = async () => {
   if (autoClearTimer.value) clearTimeout(autoClearTimer.value);
   
   loading.value = true;
   resultMessage.value = '';
-  logs.value = []; // clear old logs
-  pollingLogs.value = true;
   
-  // Start polling
-  const interval = setInterval(async () => {
-      if (!pollingLogs.value) {
-          clearInterval(interval);
-          return;
-      }
-      await fetchLogs();
-  }, 1000);
-
   status.value = 'INITIATING';
   const payload: any = {
       phone: props.phone,
@@ -93,22 +73,33 @@ const pay = async () => {
       }
     });
     
+    // Stop loading early to prevent infinite spinner
+    loading.value = false;
     status.value = 'PROCESSING';
-    resultMessage.value = 'USSD Push initiated. Please check your phone for the PIN prompt...';
+    resultMessage.value = 'USSD Push initiated. Awaiting provider response...';
     
-    // Show Professional Alert
-    (window as any).Swal.fire({
-        title: 'Payment Initiated!',
-        text: 'Please enter your PIN on your mobile phone to complete the transaction.',
-        icon: 'info',
-        confirmButtonColor: '#059669',
-        background: '#ffffff',
-        customClass: {
-            popup: 'rounded-[2rem]'
-        }
-    });
+    // Slight delay before showing popup for natural feel
+    setTimeout(() => {
+        (window as any).Swal.fire({
+            title: 'Payment Initiated!',
+            text: 'Please enter your PIN on your mobile phone to complete the transaction.',
+            icon: 'info',
+            confirmButtonColor: '#059669',
+            background: '#ffffff',
+            customClass: {
+                popup: 'rounded-[2rem]'
+            }
+        });
+        
+        // Clear message after 8 seconds of processing
+        autoClearTimer.value = setTimeout(() => {
+            status.value = '';
+            resultMessage.value = '';
+        }, 8000);
+    }, 2000);
 
   } catch (error: any) {
+    loading.value = false;
     status.value = 'FAILED';
     resultMessage.value = error.response?.data?.error || error.message;
     
@@ -118,12 +109,6 @@ const pay = async () => {
         icon: 'error',
         confirmButtonColor: '#dc2626'
     });
-  } finally {
-    loading.value = false;
-    // Keep polling logs for a bit
-    setTimeout(() => {
-        pollingLogs.value = false;
-    }, 10000);
   }
 };
 </script>
@@ -238,43 +223,6 @@ const pay = async () => {
         <p class="mt-2 font-bold normal-case text-sm leading-relaxed">{{ resultMessage }}</p>
       </div>
 
-      <!-- NEW: Professional Terminal Activity Logs -->
-      <div v-if="logs.length > 0" class="mt-10 space-y-4 animate-fade-in">
-          <div class="flex items-center justify-between ml-1">
-              <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center">
-                  <span class="w-1.5 h-1.5 rounded-full bg-blue-500 mr-2 animate-pulse"></span>
-                  System Activity Logs
-              </h4>
-              <span class="text-[9px] font-mono text-slate-400 bg-slate-100 px-2 py-0.5 rounded-md">Live Stream</span>
-          </div>
-
-          <div class="bg-slate-900 rounded-3xl overflow-hidden shadow-2xl border border-slate-800">
-              <!-- Terminal Header -->
-              <div class="bg-slate-800/50 px-4 py-2 flex items-center space-x-1.5 border-b border-white/5">
-                  <div class="w-2.5 h-2.5 rounded-full bg-red-500/50"></div>
-                  <div class="w-2.5 h-2.5 rounded-full bg-amber-500/50"></div>
-                  <div class="w-2.5 h-2.5 rounded-full bg-emerald-500/50"></div>
-                  <span class="text-[9px] font-mono text-slate-500 ml-4">umoja-pay-gateway --v1.0</span>
-              </div>
-
-              <!-- Log Content -->
-              <div class="p-5 font-mono text-[11px] leading-relaxed space-y-2 max-h-64 overflow-y-auto scrollbar-hide">
-                  <div v-for="(log, i) in logs" :key="i" class="flex items-start group">
-                      <span class="text-slate-600 mr-3 select-none shrink-0">{{ log.match(/\[(.*?)\]/)?.[1] || '00:00' }}</span>
-                      <div class="break-all">
-                          <span v-if="log.includes('SUCCESS')" class="text-emerald-400 font-bold">● {{ log.replace(/\[.*?\]/, '') }}</span>
-                          <span v-else-if="log.includes('Step')" class="text-blue-400 font-bold">{{ log.replace(/\[.*?\]/, '') }}</span>
-                          <span v-else-if="log.includes('FAIL')" class="text-red-400 font-bold">✖ {{ log.replace(/\[.*?\]/, '') }}</span>
-                          <span v-else class="text-slate-300 opacity-90">{{ log.replace(/\[.*?\]/, '') }}</span>
-                      </div>
-                  </div>
-                  <div class="animate-pulse flex space-x-1 items-center text-slate-600 pt-2">
-                      <span class="w-1 h-3 bg-slate-600"></span>
-                      <span class="text-[9px]">Listening for events...</span>
-                  </div>
-              </div>
-          </div>
-      </div>
     </form>
   </div>
 </template>

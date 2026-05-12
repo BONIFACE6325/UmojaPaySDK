@@ -71,8 +71,19 @@ router.get('/apps', verifyToken, async (req: any, res) => {
 router.delete('/apps/:id', verifyToken, async (req: any, res) => {
     try {
         const developerId = req.user.id;
-        const appId = Number(req.params.id); // Cast to Number
+        const appId = Number(req.params.id);
         const result = await appService.deleteApplication(developerId, appId);
+        res.json(result);
+    } catch (e: any) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+router.patch('/apps/:id', verifyToken, async (req: any, res) => {
+    try {
+        const developerId = req.user.id;
+        const appId = Number(req.params.id);
+        const result = await appService.updateApplication(developerId, appId, req.body);
         res.json(result);
     } catch (e: any) {
         res.status(500).json({ error: e.message });

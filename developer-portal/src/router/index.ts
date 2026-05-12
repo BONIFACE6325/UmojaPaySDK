@@ -32,7 +32,8 @@ const router = createRouter({
         {
             path: '/docs',
             name: 'docs',
-            component: DocsView
+            component: DocsView,
+            meta: { requiresAuth: true }
         }
     ]
 });
