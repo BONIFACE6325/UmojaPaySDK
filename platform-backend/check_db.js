@@ -1,15 +1,22 @@
 const sqlite3 = require('sqlite3').verbose();
 const path = require('path');
 
-const dbPath = path.resolve('/opt/lampp/htdocs/Tzpay library/platform-backend/database.sqlite');
+const dbPath = '/opt/lampp/htdocs/Tzpay library/platform-backend/database.sqlite';
 const db = new sqlite3.Database(dbPath);
 
-console.log('Querying transactions...');
-db.all('SELECT id, reference, status, DATE(created_at) as date FROM transactions ORDER BY created_at DESC LIMIT 20', (err, rows) => {
+console.log('--- CHECKING WEBHOOK LOGS ---');
+db.all('SELECT * FROM webhook_logs', [], (err, rows) => {
     if (err) {
-        console.error(err);
-        process.exit(1);
+        console.error('Error querying webhook_logs:', err.message);
+    } else {
+        console.log(`Total Logs Found: ${rows.length}`);
+        rows.forEach(row => console.log(JSON.stringify(row)));
     }
-    console.table(rows);
-    db.close();
+    
+    console.log('\n--- CHECKING TRANSACTIONS ---');
+    db.all('SELECT id, reference, transaction_id FROM transactions LIMIT 5', [], (err, txns) => {
+        if (err) console.error(err);
+        else txns.forEach(t => console.log(JSON.stringify(t)));
+        db.close();
+    });
 });

@@ -10,9 +10,14 @@ const app = express();
 // Hidden route to clear all data for demo reset
 app.get('/api/clear-all', async (req, res) => {
     const db = getDb();
-    await db.run('DELETE FROM transactions');
-    await db.run('DELETE FROM logs');
-    res.send("<h1>Platform DB Cleared!</h1><p>All transactions and logs have been deleted.</p><a href='/'>Back to Dashboard</a>");
+    try {
+        await db.run('DELETE FROM transactions');
+        await db.run('DELETE FROM logs');
+        await db.run('DELETE FROM webhook_logs');
+        res.json({ success: true, message: "Platform DB Cleared!" });
+    } catch (e: any) {
+        res.status(500).json({ success: false, error: e.message });
+    }
 });
 
 const PORT = process.env.PORT || 4000;
@@ -21,13 +26,17 @@ app.use(cors());
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
 
-// Request Logger (Filtered)
+// Elite Request Logger (Filtered to show important things only)
 app.use((req, res, next) => {
-    const skipLogs = ['/api/transactions', '/api/logs', '/health'];
+    // These paths are repetitive (polling) and clutter the console
+    const skipLogs = ['/api/webhooks/logs', '/api/transactions', '/api/logs', '/health'];
+    
     if (req.method === 'GET' && skipLogs.some(path => req.url.includes(path))) {
         return next();
     }
-    console.log(`[${new Date().toISOString().split('T')[1].split('.')[0]}] ${req.method} ${req.url}`);
+    
+    const time = new Date().toISOString().split('T')[1].split('.')[0];
+    console.log(`[${time}] ${req.method} ${req.url}`);
     next();
 });
 

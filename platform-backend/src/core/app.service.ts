@@ -56,17 +56,19 @@ export class AppService {
         const app = await db.get('SELECT * FROM applications WHERE id = ? AND developer_id = ?', appId, developerId);
         if (!app) throw new Error("Application not found or unauthorized");
 
-        const name = data.name;
-        const description = data.description;
-        const callbackUrl = data.callback_url || data.callbackUrl; // Handle both formats
+        // Prepare fields, prioritizing current values if not provided
+        const name = data.name !== undefined ? data.name : app.name;
+        const description = data.description !== undefined ? data.description : app.description;
+        const callbackUrl = data.callback_url !== undefined ? data.callback_url : 
+                           (data.callbackUrl !== undefined ? data.callbackUrl : app.callback_url);
         
         await db.run(
             `UPDATE applications SET 
-                name = COALESCE(?, name), 
-                description = COALESCE(?, description), 
-                callback_url = COALESCE(?, callback_url)
+                name = ?, 
+                description = ?, 
+                callback_url = ?
              WHERE id = ?`,
-            name || null, description || null, callbackUrl || null, appId
+            [name, description, callbackUrl, appId]
         );
 
         return { message: "Application updated successfully" };

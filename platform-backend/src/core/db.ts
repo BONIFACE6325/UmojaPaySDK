@@ -13,6 +13,7 @@ export const initDb = async () => {
     driver: sqlite3.Database
   });
 
+  // Base Schema
   await db.exec(`
     CREATE TABLE IF NOT EXISTS developers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -43,8 +44,10 @@ export const initDb = async () => {
       provider TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'PENDING',
       app_id INTEGER NOT NULL,
+      environment TEXT DEFAULT 'sandbox',
       transaction_id TEXT,
       gateway_secret TEXT,
+      customer_name TEXT,
       FOREIGN KEY(app_id) REFERENCES applications(id)
     );
 
@@ -54,18 +57,29 @@ export const initDb = async () => {
       message TEXT NOT NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
+  `);
 
-    -- Ensure reference column exists in logs for older databases
-    ALTER TABLE logs ADD COLUMN reference TEXT;
+  // Migrations / Table Upgrades (Separate calls to handle errors gracefully)
+  try { await db.exec('ALTER TABLE logs ADD COLUMN reference TEXT'); } catch(e) {}
+  try { await db.exec('ALTER TABLE transactions ADD COLUMN gateway_secret TEXT'); } catch(e) {}
+  try { await db.exec('ALTER TABLE transactions ADD COLUMN customer_name TEXT'); } catch(e) {}
+  try { await db.exec('ALTER TABLE transactions ADD COLUMN environment TEXT DEFAULT "sandbox"'); } catch(e) {}
+  try { await db.exec("UPDATE transactions SET environment = 'live' WHERE gateway_secret IS NOT NULL"); } catch(e) {}
 
-    -- Ensure gateway_secret exists for early adopters
-    ALTER TABLE transactions ADD COLUMN gateway_secret TEXT;
-    
-    -- Add customer_name for better reporting
-    ALTER TABLE transactions ADD COLUMN customer_name TEXT;
-  `).catch(() => { }); // catch error if column already exists
+  // Webhook Logs Table
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS webhook_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        transaction_id INTEGER,
+        url TEXT,
+        payload TEXT,
+        status TEXT,
+        response TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
 
-  console.log('Database initialized');
+  console.log('Database initialized successfully');
   return db;
 };
 

@@ -74,4 +74,14 @@ router.get('/logs', (req, res) => {
     res.json(GatewayService.getLogs());
 });
 
+router.get('/webhooks/logs', validateApiKey, async (req: any, res) => {
+    try {
+        const environment = req.query.environment as string;
+        const result = await gatewayService.getWebhookLogs(req.appContext.id, environment);
+        res.json(result);
+    } catch (e: any) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
 export default router;

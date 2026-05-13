@@ -73,10 +73,11 @@ export class GatewayService {
         const transactionId = `TXN-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
         try {
+            const environment = (data.live_credentials && data.live_credentials.gateway === 'clickpesa') ? 'live' : 'sandbox';
             const result = await db.run(
-                `INSERT INTO transactions (reference, amount, phone, provider, status, app_id, transaction_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-                reference, amount, phone, provider, 'PENDING', app.id, transactionId
+                `INSERT INTO transactions (reference, amount, phone, provider, status, app_id, transaction_id, environment)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                reference, amount, phone, provider, 'PENDING', app.id, transactionId, environment
             );
         } catch (dbError: any) {
             console.error('[Gateway] Database error:', dbError);
@@ -114,6 +115,14 @@ export class GatewayService {
             await new Promise(resolve => setTimeout(resolve, 1500));
             this.log(`[Sandbox] ✅ PROVIDER ACK: Request received by ClickPesa Gateway.`, ref);
 
+            // STAGE 1.5: MSISDN Name Lookup (Realistic Background Task)
+            this.log(`[Sandbox] 🔍 STAGE 1.5: Performing MSISDN Lookup to identify account owner...`, ref);
+            await new Promise(resolve => setTimeout(resolve, 1200)); // Delay for realism
+            const names = ["AMANI J. MASSAWE", "ZUHURA H. SAIDI", "IBRAHIM K. BAKARI", "NEEMA S. MOLLEL", "BONIFACE L. MUSHI", "KHALFAN S. KHALFAN"];
+            const randomName = names[Math.floor(Math.random() * names.length)];
+            await db.run('UPDATE transactions SET customer_name = ? WHERE transaction_id = ?', randomName, transactionId);
+            this.log(`[Sandbox] ✅ LOOKUP SUCCESS: Account owner identified as "${randomName}"`, ref);
+
             // STAGE 2 & 3: Delegate to specific MNO Adapter
             const mnoAdapter = MnoFactory.getAdapter(_originalData.provider);
             this.log(`[Sandbox] 📤 STAGE 2: Dispatching request to ${mnoAdapter.providerName} virtual gateway...`, ref);
@@ -121,9 +130,8 @@ export class GatewayService {
             const mnoResponse = await mnoAdapter.processPush(_originalData.phone, _originalData.amount, ref);
 
             // STAGE 4: Final Settlement
-            const status = mnoResponse.status;
-            const message = mnoResponse.message;
-
+            const status = _originalData.force_status || mnoResponse.status;
+            
             this.log(`[Sandbox] 🏁 STAGE 3: Settlement complete. Status: ${status}`, ref);
             
             await db.run(
@@ -131,54 +139,86 @@ export class GatewayService {
                 status, transactionId
             );
 
-            // Send Callback
+            // 5. Trigger Callback if URL exists
             if (app.callback_url) {
-                await this.sendCallback(app, {
-                    transactionId,
-                    reference: ref,
-                    status,
-                    phone: _originalData.phone,
-                    provider: _originalData.provider,
-                    message,
-                    network_ref: mnoResponse.network_ref
-                });
+                // Get the real DB ID for the log association
+                const txn = await db.get('SELECT id FROM transactions WHERE transaction_id = ?', transactionId);
+                if (txn) {
+                    await this.sendCallback(app, {
+                        transactionId: transactionId,
+                        reference: ref,
+                        status,
+                        phone: _originalData.phone,
+                        amount: _originalData.amount,
+                        provider: _originalData.provider,
+                        message: `Simulated ${status} via Portal`
+                    }, txn.id);
+                }
             }
-
-        } catch (error: any) {
-            this.log(`[Sandbox] 🚨 CRITICAL ERROR: ${error.message}`, ref);
+        } catch (e: any) {
+            this.log(`[Sandbox] ❌ CRITICAL ERROR: ${e.message}`, ref);
             await db.run('UPDATE transactions SET status = ? WHERE transaction_id = ?', 'FAILED', transactionId);
         }
     }
 
-    private async sendCallback(app: any, payload: any) {
-        try {
-            this.log(`[Gateway] Step 4: Preparing Webhook callback...`, payload.reference);
+    private async sendCallback(app: any, payload: any, transactionDbId?: number) {
+        const db = getDb();
+        const url = app.callback_url;
 
-            // Fetch official name from our DB to send back to University
-            const db = getDb();
-            const txn = await db.get('SELECT customer_name FROM transactions WHERE reference = ?', payload.reference);
-            if (txn && txn.customer_name) {
-                payload.account_name = txn.customer_name;
+        try {
+            console.log(`[Webhook] Preparing callback for transaction ${transactionDbId} to ${url}`);
+            const signature = signRequest(payload, app.api_secret);
+            
+            // 1. Log attempt to DB
+            let logId: any;
+            if (transactionDbId) {
+                const result = await db.run(
+                    'INSERT INTO webhook_logs (transaction_id, url, payload, status, response) VALUES (?, ?, ?, ?, ?)',
+                    [transactionDbId, url, JSON.stringify(payload), 'SENT', 'Waiting for target response...']
+                );
+                logId = result.lastID;
+                console.log(`[Webhook] Log record created: ID ${logId}`);
+            } else {
+                console.warn(`[Webhook] WARNING: No transactionDbId provided for logging!`);
             }
 
-            const signature = signRequest(payload, app.api_secret);
-            this.log(`[Gateway] ✅ SIGNATURE GENERATED: ${signature}`, payload.reference);
-            this.log(`[Gateway] 📤 SENDING Webhook to ${app.callback_url}`, payload.reference);
-
-            await axios.post(app.callback_url, payload, {
+            // 2. Dispatch
+            console.log(`[Webhook] Dispatching POST request...`);
+            const response = await axios.post(url, payload, {
                 headers: {
                     'X-Signature': signature,
                     'Content-Type': 'application/json'
                 },
                 timeout: 5000
             });
-            this.log(`[Gateway] ✅ Webhook Delivered Successfully to ${app.callback_url}`, payload.reference);
+
+            // 3. Update Log on Success
+            if (logId) {
+                await db.run(
+                    'UPDATE webhook_logs SET status = ?, response = ? WHERE id = ?',
+                    ['SUCCESS', `HTTP ${response.status}: OK`, logId]
+                );
+            }
+            console.log(`[Webhook] ✅ Delivery Success: ${url}`);
         } catch (e: any) {
             const errorMsg = e.code === 'ECONNREFUSED' 
-                ? `Connection Refused: Target server (${app.callback_url}) is OFFLINE.` 
+                ? `Connection Refused: Target server (${url}) is OFFLINE.` 
                 : `Delivery Failed: ${e.message}`;
             
-            this.log(`[Gateway] ❌ WEBHOOK ERROR: ${errorMsg}`, payload.reference);
+            console.error(`[Webhook] ❌ ERROR: ${errorMsg}`);
+
+            // 4. Update or Create Log on Failure
+            const db = getDb();
+            const txn = await db.get('SELECT id FROM transactions WHERE reference = ?', payload.reference);
+            const targetId = transactionDbId || (txn ? txn.id : null);
+            
+            if (targetId) {
+                await db.run(
+                    'INSERT INTO webhook_logs (transaction_id, url, payload, status, response) VALUES (?, ?, ?, ?, ?)',
+                    [targetId, url, JSON.stringify(payload), 'FAILED', errorMsg]
+                );
+                console.log(`[Webhook] Log failure recorded for transaction ${targetId}`);
+            }
         }
     }
 
@@ -275,27 +315,29 @@ export class GatewayService {
 
     async getTransactions(appId: number, environment?: string) {
         const db = getDb();
-        if (environment === 'live') {
-            // Return all live transactions for the platform so no records are lost
-            return await db.all(
-                'SELECT * FROM transactions WHERE gateway_secret IS NOT NULL ORDER BY created_at DESC LIMIT 50'
-            );
-        } else if (environment === 'sandbox') {
-            return await db.all(
-                'SELECT * FROM transactions WHERE app_id = ? AND gateway_secret IS NULL ORDER BY created_at DESC LIMIT 50',
-                appId
-            );
-        }
+        const env = environment || 'sandbox';
         return await db.all(
-            'SELECT * FROM transactions WHERE app_id = ? ORDER BY created_at DESC LIMIT 50',
-            appId
+            'SELECT * FROM transactions WHERE app_id = ? AND environment = ? ORDER BY created_at DESC LIMIT 50',
+            [appId, env]
         );
     }
 
     async getTransactionLogs(reference: string) {
         const db = getDb();
-        const logs = await db.all('SELECT message FROM logs WHERE reference = ? ORDER BY id ASC', reference);
-        return logs.map(l => l.message);
+        return await db.all('SELECT * FROM logs WHERE reference = ? ORDER BY id ASC', [reference]);
+    }
+
+    async getWebhookLogs(appId: number, environment?: string) {
+        const db = getDb();
+        const env = environment || 'sandbox';
+        return await db.all(`
+            SELECT w.*, t.reference 
+            FROM webhook_logs w
+            JOIN transactions t ON w.transaction_id = t.id
+            WHERE t.app_id = ? AND t.environment = ? AND w.status != 'SENT'
+            ORDER BY w.created_at DESC
+            LIMIT 50
+        `, [appId, env]);
     }
 
     /**
