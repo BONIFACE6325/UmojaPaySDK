@@ -315,7 +315,8 @@ export class GatewayService {
 
     async getTransactions(appId: number, environment?: string) {
         const db = getDb();
-        const env = environment || 'sandbox';
+        let env = environment || 'sandbox';
+        if (env === 'live') env = 'production';
         return await db.all(
             'SELECT * FROM transactions WHERE app_id = ? AND environment = ? ORDER BY created_at DESC LIMIT 50',
             [appId, env]
@@ -324,12 +325,14 @@ export class GatewayService {
 
     async getTransactionLogs(reference: string) {
         const db = getDb();
-        return await db.all('SELECT * FROM logs WHERE reference = ? ORDER BY id ASC', [reference]);
+        const sanitizedReference = reference.replace(/[^a-zA-Z0-9]/g, '');
+        return await db.all('SELECT * FROM logs WHERE reference = ? OR reference = ? ORDER BY id ASC', [reference, sanitizedReference]);
     }
 
     async getWebhookLogs(appId: number, environment?: string) {
         const db = getDb();
-        const env = environment || 'sandbox';
+        let env = environment || 'sandbox';
+        if (env === 'live') env = 'production';
         return await db.all(`
             SELECT w.*, t.reference 
             FROM webhook_logs w
@@ -359,7 +362,7 @@ export class GatewayService {
             this.log(`[Gateway] Step 1: Requesting Token from ${baseUrl}/third-parties/generate-token`, reference);
             this.log(`[Gateway] Headers: client-id=${apiKey} api-key=${apiSecret}`, reference);
 
-            let tokenResponse;
+            let tokenResponse: any;
             try {
                 // IMPORTANT: ClickPesa documentation says NO BODY is required for token generation.
                 // Using axios() generic config to ensure NO body and NO content-type is sent.
@@ -441,7 +444,7 @@ export class GatewayService {
             this.log(`[Gateway] Payload: ${JSON.stringify({ ...payload, checksum })}`, reference);
 
             // 4. Initiate USSD Push
-            let response;
+            let response: any;
             try {
                 response = await axios.post(
                     `${baseUrl}/third-parties/payments/initiate-ussd-push-request`,
@@ -462,15 +465,15 @@ export class GatewayService {
 
             this.log(`[Gateway] USSD Push Response: ${JSON.stringify(response.data)}`, reference);
 
-            const result = response.data;
+            const result: any = response.data;
             const transactionId = result.id || `CP-${Date.now()}`;
 
             // 5. Record in DB (Status PROCESSING/PENDING)
             // Store the apiSecret in gateway_secret so we can verify the webhook later
             await db.run(
-                `INSERT INTO transactions (reference, amount, phone, provider, status, app_id, transaction_id, gateway_secret)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-                reference, amount, phone, result.channel || 'clickpesa', 'PENDING', app.id, transactionId, apiSecret
+                `INSERT INTO transactions (reference, amount, phone, provider, status, app_id, transaction_id, gateway_secret, environment)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                reference, amount, phone, result.channel || 'clickpesa', 'PENDING', app.id, transactionId, apiSecret, environment
             );
 
             return {
@@ -590,17 +593,17 @@ export class GatewayService {
                 }
             }
 
-            this.log(`[Webhook] STEP 4: Persisting Status & Metadata...`, orderReference);
-            this.log(`[Webhook] RESOLVED NAME: ${customerName}`, orderReference);
-            this.log(`[Webhook] MAPPED STATUS: ${mappedStatus}`, orderReference);
-            this.log(`[Webhook] CLICKPESA ID: ${id || txn.transaction_id}`, orderReference);
+            this.log(`[Webhook] STEP 4: Persisting Status & Metadata...`, txn.reference);
+            this.log(`[Webhook] RESOLVED NAME: ${customerName}`, txn.reference);
+            this.log(`[Webhook] MAPPED STATUS: ${mappedStatus}`, txn.reference);
+            this.log(`[Webhook] CLICKPESA ID: ${id || txn.transaction_id}`, txn.reference);
 
             await db.run(
                 'UPDATE transactions SET status = ?, transaction_id = ?, customer_name = ? WHERE reference = ?',
-                mappedStatus, id || txn.transaction_id, customerName, orderReference
+                mappedStatus, id || txn.transaction_id, customerName, txn.reference
             );
             
-            this.log(`[Webhook] SUCCESS: Database record updated for ${orderReference}`, orderReference);
+            this.log(`[Webhook] SUCCESS: Database record updated for ${txn.reference}`, txn.reference);
 
             // 5. Trigger App Callback if URL exists
             const app = await db.get('SELECT * FROM applications WHERE id = ?', txn.app_id);
@@ -612,7 +615,7 @@ export class GatewayService {
                     phone: txn.phone,
                     provider: txn.provider,
                     message: `Status updated via ClickPesa Webhook: ${status}`
-                });
+                }, txn.id);
             }
         }
     }

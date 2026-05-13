@@ -1,0 +1,41 @@
+version: '3.8'
+
+services:
+  # 1. Backend Service
+  backend_v2:
+    build: ./platform-backend
+    ports:
+      - "4001:4000"
+    volumes:
+      - ./platform-backend:/app
+      - ./sdk-js:/sdk-js
+      - /app/node_modules # Inazuia local node_modules kufuta za ndani ya container
+    environment:
+      - NODE_ENV=development
+      - PORT=4000
+      - TS_NODE_TRANSPILE_ONLY=true
+
+  # 2. Frontend Service
+  frontend_v2:
+    build: ./developer-portal
+    ports:
+      - "5174:5173"
+    volumes:
+      - ./developer-portal:/app
+      - /app/node_modules
+    environment:
+      - VITE_API_URL=http://localhost:4001
+
+  # 3. Ngrok Service (Kwa ajili ya Webhooks)
+  ngrok:
+    image: ngrok/ngrok:latest
+    command:
+      - "http"
+      - "backend_v2:4000"
+      - "--domain=unbullying-laky-marcy.ngrok-free.dev"
+    environment:
+      - NGROK_AUTHTOKEN=${NGROK_AUTHTOKEN} # Utaiweka kwenye .env file
+    depends_on:
+      - backend_v2
+
+

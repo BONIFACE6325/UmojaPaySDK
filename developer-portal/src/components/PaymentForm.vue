@@ -59,7 +59,7 @@ const processActualPayment = async (forceStatus?: string) => {
             };
         }
 
-        const result = await axios.post('http://127.0.0.1:4000/api/payment', payload, {
+        const result = await axios.post('/api/payment', payload, {
             headers: {
                 'Authorization': `Bearer ${props.apiKey}`,
                 'X-API-Secret': props.apiSecret

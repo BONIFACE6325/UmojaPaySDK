@@ -140,7 +140,7 @@ try {
     case 'curl':
       return `# Use the UmojaPay CLI or direct API
 # ${env.isLive ? 'PRODUCTION' : 'SANDBOX'} MODE
-curl -X POST ${env.isLive ? 'https://api.umojapay.io/v1/payment' : 'http://localhost:4000/api/payment'} \\
+curl -X POST ${env.isLive ? 'https://api.umojapay.io/v1/payment' : 'http://localhost:4001/api/payment'} \\
   -u "${appId}:${appSecret}" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -172,16 +172,18 @@ const extractValues = (code: string) => {
   const phoneMatch = code.match(/(?:phone|setPhone|'phone' =>)\s*[:=>( \t]*['"](\+?\d+)['"]/i);
   if (phoneMatch && phoneMatch[1]) result.phone = phoneMatch[1].replace('+', '');
 
-  const appIdMatch = code.match(/(?:appId|app_id|'appId' =>|client-id)\s*[[:=>( \t]*['"]([^'"]+)['"]/i);
-  if (appIdMatch && appIdMatch[1] && appIdMatch[1] !== 'YOUR_APP_ID' && appIdMatch[1] !== 'YOUR_CLICKPESA_CLIENT_ID') {
-    if (env.isLive) result.cpClientId = appIdMatch[1];
-    else result.apiKey = appIdMatch[1];
+  const appIdMatch = code.match(/(?:appId|app_id|'appId' =>|client-id)\s*[[:=>( \t]*['"]([^'"]*)['"]/i);
+  if (appIdMatch && appIdMatch[1] !== undefined) {
+    const val = (appIdMatch[1] === 'YOUR_APP_ID' || appIdMatch[1] === 'YOUR_CLICKPESA_CLIENT_ID') ? '' : appIdMatch[1];
+    if (env.isLive) result.cpClientId = val;
+    else result.apiKey = val;
   }
 
-  const appSecretMatch = code.match(/(?:appSecret|app_secret|'appSecret' =>|api-key)\s*[[:=>( \t]*['"]([^'"]+)['"]/i);
-  if (appSecretMatch && appSecretMatch[1] && appSecretMatch[1] !== 'YOUR_APP_SECRET' && appSecretMatch[1] !== 'YOUR_CLICKPESA_API_KEY') {
-    if (env.isLive) result.cpApiKey = appSecretMatch[1];
-    else result.apiSecret = appSecretMatch[1];
+  const appSecretMatch = code.match(/(?:appSecret|app_secret|'appSecret' =>|api-key)\s*[[:=>( \t]*['"]([^'"]*)['"]/i);
+  if (appSecretMatch && appSecretMatch[1] !== undefined) {
+    const val = (appSecretMatch[1] === 'YOUR_APP_SECRET' || appSecretMatch[1] === 'YOUR_CLICKPESA_API_KEY') ? '' : appSecretMatch[1];
+    if (env.isLive) result.cpApiKey = val;
+    else result.apiSecret = val;
   }
 
   return result;
@@ -396,7 +398,7 @@ const runCode = async () => {
       };
     }
 
-    const response = await axios.post('http://localhost:4000/api/payment', payload, {
+    const response = await axios.post('/api/payment', payload, {
       headers: {
         'Authorization': `Bearer ${authApiKey}`,
         'X-API-Secret': authApiSecret

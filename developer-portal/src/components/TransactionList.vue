@@ -31,7 +31,7 @@ const pollInterval = ref<any>(null);
 const fetchTransactions = async () => {
     if(!props.apiKey) return;
     try {
-        const response = await axios.get(`http://127.0.0.1:4000/api/transactions?environment=${env.currentEnv}`, {
+        const response = await axios.get(`/api/transactions?environment=${env.currentEnv}`, {
             headers: { 
                 'Authorization': `Bearer ${props.apiKey}`,
                 'X-API-Secret': props.apiSecret
@@ -59,7 +59,7 @@ const fetchTransactions = async () => {
 const fetchWebhookLogs = async () => {
     if(!props.apiKey) return;
     try {
-        const response = await axios.get(`http://127.0.0.1:4000/api/webhooks/logs?environment=${env.currentEnv}`, {
+        const response = await axios.get(`/api/webhooks/logs?environment=${env.currentEnv}`, {
             headers: { 
                 'Authorization': `Bearer ${props.apiKey}`,
                 'X-API-Secret': props.apiSecret
@@ -139,7 +139,7 @@ const clearAllTransactions = async () => {
 
     if (result.isConfirmed) {
         try {
-            await axios.get('http://127.0.0.1:4000/api/clear-all');
+            await axios.get('/api/clear-all');
             fetchTransactions();
             (window as any).Swal.fire('Cleared!', 'All logs wiped.', 'success');
         } catch (e) {
@@ -150,7 +150,7 @@ const clearAllTransactions = async () => {
 
 const viewLogs = async (reference: string) => {
     try {
-        const res = await axios.get(`http://127.0.0.1:4000/api/transactions/${reference}/logs`, {
+        const res = await axios.get(`/api/transactions/${reference}/logs`, {
             headers: { 
                 'Authorization': `Bearer ${props.apiKey}`,
                 'X-API-Secret': props.apiSecret

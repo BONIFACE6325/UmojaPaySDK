@@ -40,7 +40,7 @@ export class ClickPesaAdapter extends BaseAdapter {
 
         try {
             console.log(`[ClickPesa] Step 1: Requesting Token from ${this.baseUrl}/third-parties/generate-token`);
-            let response;
+            let response: any;
             try {
                 response = await axios({
                     method: 'POST',
@@ -70,7 +70,8 @@ export class ClickPesaAdapter extends BaseAdapter {
             }
 
             console.log('[ClickPesa] Token Response Data extracted.');
-            let token = response.data.access_token || response.data.token || response.data.data?.token || response.data.data?.accessToken;
+            const data: any = response.data;
+            let token = data.access_token || data.token || data.data?.token || data.data?.accessToken;
 
             // Ensure token doesn't have double Bearer prefix
             if (token && token.toLowerCase().startsWith('bearer ')) {
@@ -159,7 +160,7 @@ export class ClickPesaAdapter extends BaseAdapter {
                 }
             );
 
-            const data = response.data;
+            const data: any = response.data;
 
             // Map ClickPesa response to standard format
             return {
@@ -195,23 +196,24 @@ export class ClickPesaAdapter extends BaseAdapter {
                 }
             );
 
-            let data = response.data;
+            const responseData: any = response.data;
+            let targetData: any = responseData;
 
             // ClickPesa status query returns an array
-            if (Array.isArray(data)) {
-                if (data.length === 0) throw new Error(`Transaction not found: ${reference}`);
-                data = data[0];
+            if (Array.isArray(responseData)) {
+                if (responseData.length === 0) throw new Error(`Transaction not found: ${reference}`);
+                targetData = responseData[0];
             }
 
             return {
-                reference: data.orderReference || reference,
-                transactionId: data.id,
-                status: this.mapStatus(data.status),
-                amount: parseFloat(data.collectedAmount || '0'),
-                phone: data.phoneNumber || data.paymentPhoneNumber,
-                provider: this.detectProviderFromChannel(data.channel),
-                completedAt: data.updatedAt || data.createdAt,
-                customerName: data.customer?.customerName || data.customerName || null
+                reference: targetData.orderReference || reference,
+                transactionId: targetData.id,
+                status: this.mapStatus(targetData.status),
+                amount: parseFloat(targetData.collectedAmount || '0'),
+                phone: targetData.phoneNumber || targetData.paymentPhoneNumber,
+                provider: this.detectProviderFromChannel(targetData.channel),
+                completedAt: targetData.updatedAt || targetData.createdAt,
+                customerName: targetData.customer?.customerName || targetData.customerName || null
             };
         } catch (error: any) {
             if (error.response?.status === 404) {

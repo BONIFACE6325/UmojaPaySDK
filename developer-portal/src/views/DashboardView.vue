@@ -41,8 +41,8 @@ const paymentForm = ref({
     phone: '255754000000',
     amount: 1000,
     currency: 'TZS',
-    cpClientId: localStorage.getItem('cp_client_id') || '',
-    cpApiKey: localStorage.getItem('cp_api_key') || ''
+    cpClientId: localStorage.getItem('cp_client_id') || 'IDhVQhSpW1EEpUe8d9co4vo6Jlvk1wD7',
+    cpApiKey: localStorage.getItem('cp_api_key') || 'SKWpdLjsDIIBxG2pCTpYRKq55144PStwak0xw8WPzY'
 });
 
 const showSecret = ref<Record<number, boolean>>({});
@@ -56,7 +56,7 @@ const showToast = (message: string, type: 'success' | 'error' = 'success') => {
 
 const fetchApps = async () => {
     try {
-        const res = await axios.get('http://127.0.0.1:4000/auth/apps');
+        const res = await axios.get('/auth/apps');
         apps.value = res.data;
         if (apps.value.length > 0 && !selectedApp.value) {
             selectedApp.value = apps.value[0] || null;
@@ -68,7 +68,7 @@ const fetchApps = async () => {
 
 const createApp = async () => {
     try {
-        await axios.post('http://127.0.0.1:4000/auth/apps', newApp.value);
+        await axios.post('/auth/apps', newApp.value);
         showCreateModal.value = false;
         newApp.value = { name: '', description: '', callback_url: 'http://127.0.0.1:5000/umojapay/webhook' };
         fetchApps();
@@ -81,7 +81,7 @@ const createApp = async () => {
 const deleteApp = async (id: number) => {
     if (!confirm('Are you sure?')) return;
     try {
-        await axios.delete(`http://127.0.0.1:4000/auth/apps/${id}`);
+        await axios.delete(`/auth/apps/${id}`);
         if (selectedApp.value?.id === id) selectedApp.value = null;
         fetchApps();
         showToast('App deleted successfully');
@@ -98,7 +98,7 @@ const openSettings = (app: Application) => {
 const updateApp = async () => {
     if (!editingApp.value.id) return;
     try {
-        await axios.patch(`http://127.0.0.1:4000/auth/apps/${editingApp.value.id}`, {
+        await axios.patch(`/auth/apps/${editingApp.value.id}`, {
             callback_url: editingApp.value.callback_url
         });
         showSettingsModal.value = false;
