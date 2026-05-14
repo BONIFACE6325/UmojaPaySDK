@@ -9,143 +9,147 @@ const env = useEnvStore();
 const router = useRouter();
 const route = useRoute();
 const showDocsLinks = ref(false);
+const showLiveWarning = ref(false);
 
-// Using a watch with immediate: true ensures the menu opens automatically on navigation
-// but remains a ref so it can be toggled manually by the user
 watch(() => route.path, (newPath) => {
     if (newPath.startsWith('/docs')) {
         showDocsLinks.value = true;
     }
 }, { immediate: true });
 
-const docsSections = [
-  { id: 'section3', title: 'Introduction', icon: '✨' },
-  { id: 'section6', title: 'Installation', icon: '📦' },
-  { id: 'section7', title: 'First Payment', icon: '🚀' },
-  { id: 'section9', title: 'Lifecycle', icon: '🔄' },
-  { id: 'section10', title: 'Callbacks', icon: '🔔' },
-  { id: 'section12', title: 'Production', icon: '💎' },
-  { id: 'section15', title: 'Support', icon: '🔒' },
-];
-
 const handleLogout = () => {
     auth.logout();
     router.push('/login');
+};
+
+const handleEnvToggle = (target: 'sandbox' | 'live') => {
+    if (target === 'live' && !env.isLive) {
+        showLiveWarning.value = true;
+    } else {
+        env.setEnv(target);
+        if (route.path === '/docs') {
+            router.push('/lab');
+        }
+    }
+};
+
+const confirmLive = () => {
+    env.setEnv('live');
+    showLiveWarning.value = false;
+    if (route.path === '/docs') {
+        router.push('/lab');
+    }
 };
 
 const getInitials = (user: any) => {
     if (!user || !user.email) return '??';
     return user.email.substring(0, 2).toUpperCase();
 };
-
-const handleEnvChange = async (mode: 'sandbox' | 'live') => {
-    if (mode === 'live' && env.isSandbox) {
-        const result = await (window as any).Swal.fire({
-            title: 'Switch to Live Mode?',
-            text: 'Warning: You are about to enter the production environment. Real money will be deducted for any transactions processed here.',
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#059669',
-            cancelButtonColor: '#64748b',
-            confirmButtonText: 'Yes, I Understand',
-            background: '#ffffff',
-            customClass: {
-                popup: 'rounded-[2rem]'
-            }
-        });
-        
-        if (!result.isConfirmed) return;
-    }
-    
-    env.setEnv(mode);
-    window.location.reload();
-};
 </script>
 
 <template>
-  <div class="min-h-screen bg-white font-outfit text-slate-900">
+  <div class="min-h-screen bg-[#f1f3f5] dark:bg-[#0f0f0f] flex">
     
-    <!-- Sidebar -->
-    <aside :key="$route.path" class="fixed inset-y-0 left-0 w-64 border-r border-slate-200 bg-slate-50 hidden md:flex flex-col z-20 transition-colors">
-      <div class="px-6 py-8">
-        <h1 class="text-2xl font-black tracking-tighter flex items-center space-x-1">
-          <span>UmojaPay</span>
-          <span :class="env.isLive ? 'text-emerald-500' : 'text-blue-500'">.js</span>
-        </h1>
-        <p class="text-[10px] text-slate-500 mt-1 uppercase tracking-[0.2em] font-black">Developer Portal</p>
+    <!-- Unified Sidebar -->
+    <aside class="sidebar w-[260px] bg-white dark:bg-[#1a1a1a] border-r border-black/5 dark:border-white/5 flex flex-col fixed h-screen z-30 shadow-xl transition-all">
+      <div class="sidebar-header p-6 border-b border-black/5 dark:border-white/5">
+        <div class="flex items-center gap-3 mb-2" @click="router.push('/')" style="cursor: pointer">
+          <div class="w-9 h-9 bg-gradient-to-br from-[#1D9E75] to-[#0F6E56] rounded-lg flex items-center justify-center text-white font-bold text-lg">U</div>
+          <h1 class="text-lg font-bold text-slate-900 dark:text-white">UmojaPay</h1>
+        </div>
+        <p class="text-[10px] text-slate-500 font-bold uppercase tracking-[0.1em]">Developer Platform</p>
       </div>
 
-      <!-- Environment Switcher (Direct Logic) -->
-      <div class="px-4 mb-6">
-        <div class="p-1 rounded-xl flex items-center bg-slate-200/50 border border-slate-300/50">
-            <button 
-                @click="handleEnvChange('sandbox')"
-                class="flex-1 px-3 py-2 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all duration-300 flex items-center justify-center space-x-2"
-                :class="env.isSandbox ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-900'">
-                <span>Sandbox</span>
-            </button>
-            <button 
-                @click="handleEnvChange('live')"
-                class="flex-1 px-3 py-2 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all duration-300 flex items-center justify-center space-x-2"
-                :class="env.isLive ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-900'">
-                <span>Live Mode</span>
-            </button>
+      <!-- Env Switcher -->
+      <div class="p-4 border-b border-black/5 dark:border-white/5">
+        <div class="bg-slate-100 dark:bg-[#2d2d2d] p-1 rounded-lg flex gap-1">
+          <button 
+            @click="handleEnvToggle('sandbox')"
+            class="flex-1 py-1.5 rounded-md text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all"
+            :class="env.isSandbox ? 'bg-white dark:bg-[#1a1a1a] text-blue-600 dark:text-blue-400 shadow-sm' : 'text-slate-500'"
+          >
+            <i class="ti ti-flask text-sm"></i> Sandbox
+          </button>
+          <button 
+            @click="handleEnvToggle('live')"
+            class="flex-1 py-1.5 rounded-md text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all"
+            :class="env.isLive ? 'bg-white dark:bg-[#1a1a1a] text-emerald-600 shadow-sm' : 'text-slate-500'"
+          >
+            <i class="ti ti-rocket text-sm"></i> Live
+          </button>
         </div>
       </div>
 
-      <nav class="flex-1 px-4 space-y-2 mt-4 overflow-y-auto no-scrollbar">
+      <nav class="flex-1 overflow-y-auto p-4 space-y-1">
         <router-link to="/dashboard" 
-             class="flex items-center space-x-3 px-4 py-3 rounded-xl transition-all border"
-             :class="$route.path === '/dashboard' ? 'bg-emerald-600/10 text-emerald-600 border-emerald-600/20' : 'text-slate-500 hover:bg-slate-100 border-transparent'">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
-          <span class="font-bold uppercase text-[11px] tracking-widest">Overview</span>
+             class="flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium transition-all"
+             :class="route.path === '/dashboard' ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 border-l-4 border-emerald-500 font-bold' : 'text-slate-500 hover:bg-slate-50 dark:hover:bg-white/5'">
+          <i class="ti ti-layout-dashboard text-xl"></i>
+          <span>Dashboard</span>
         </router-link>
 
-        <div class="space-y-1">
-            <router-link to="/docs" 
-                class="flex items-center justify-between px-4 py-3 rounded-xl transition-all border"
-                :class="$route.path.startsWith('/docs') ? 'bg-blue-600/10 text-blue-600 border-blue-600/20' : 'text-slate-500 hover:bg-slate-100 border-transparent'">
-                <div class="flex items-center space-x-3">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
-                    <span class="font-bold uppercase text-[11px] tracking-widest">Documentation</span>
-                </div>
-                <button @click.prevent.stop="showDocsLinks = !showDocsLinks" class="p-1" :class="showDocsLinks ? 'rotate-180' : ''">
-                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M19 9l-7 7-7-7"></path></svg>
-                </button>
-            </router-link>
-            
-            <div v-if="showDocsLinks" class="ml-10 space-y-1 pt-1 border-l-2 border-slate-100 pl-4">
-                <router-link v-for="s in docsSections" :key="s.id" :to="'/docs#' + s.id" class="block text-[10px] py-1.5 text-slate-500 hover:text-blue-600 font-black uppercase tracking-wider flex items-center space-x-2">
-                    <span>{{ s.icon }}</span>
-                    <span>{{ s.title }}</span>
-                </router-link>
-            </div>
-        </div>
+        <router-link to="/docs" 
+             class="flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium transition-all"
+             :class="route.path === '/docs' ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-600 border-l-4 border-blue-500 font-bold' : 'text-slate-500 hover:bg-slate-50 dark:hover:bg-white/5'">
+          <i class="ti ti-book text-xl"></i>
+          <span>Documentation</span>
+        </router-link>
+
+        <router-link to="/lab" 
+             class="flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium transition-all"
+             :class="route.path === '/lab' ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 border-l-4 border-emerald-500 font-bold' : 'text-slate-500 hover:bg-slate-50 dark:hover:bg-white/5'">
+          <i class="ti ti-flask text-xl"></i>
+          <span>Testing Lab</span>
+        </router-link>
       </nav>
 
-      <div class="p-6 border-t border-slate-200 shrink-0">
+      <div class="p-6 border-t border-black/5 dark:border-white/5 bg-slate-50 dark:bg-white/5">
         <div class="flex items-center space-x-3 mb-4">
-          <div class="w-10 h-10 rounded-full bg-slate-900 flex items-center justify-center font-bold text-white shadow-lg">
+          <div class="w-9 h-9 rounded-full bg-slate-900 flex items-center justify-center font-bold text-white shadow-lg text-xs">
             {{ getInitials(auth.user) }}
           </div>
           <div class="truncate">
-            <p class="text-sm font-bold truncate">{{ auth.user?.organization || 'Developer' }}</p>
-            <p class="text-[10px] text-slate-500 truncate font-bold uppercase tracking-widest">{{ auth.user?.email }}</p>
+            <p class="text-xs font-bold truncate text-slate-900 dark:text-white">{{ auth.user?.organization || 'Developer' }}</p>
+            <p class="text-[9px] text-slate-500 truncate font-bold uppercase tracking-widest">{{ auth.user?.email }}</p>
           </div>
         </div>
-        <button @click="handleLogout" class="w-full flex items-center justify-center space-x-2 text-xs font-bold text-red-500 hover:bg-red-50 py-2 rounded-lg transition-colors">
-            <span>LOGOUT</span>
+        <button @click="handleLogout" class="w-full flex items-center justify-center space-x-2 text-[10px] font-black text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 py-2 rounded-lg transition-colors uppercase tracking-widest">
+            <span>Logout</span>
         </button>
       </div>
     </aside>
 
-    <!-- Main Content -->
-    <main :key="$route.path" class="md:ml-64 p-8">
-      <slot></slot>
-    </main>
+    <!-- Main Content Area -->
+    <div class="flex-1 ml-[260px] flex flex-col min-h-screen">
+       <slot></slot>
+    </div>
+
+    <!-- Live Warning Modal (Unified across layout) -->
+    <div v-if="showLiveWarning" class="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-black/60 backdrop-blur-sm animate-fade-in">
+       <div class="bg-white dark:bg-[#1a1a1a] max-w-lg w-full rounded-[3rem] p-10 shadow-2xl border border-white/5 space-y-8 text-center relative overflow-hidden">
+          <div class="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
+          
+          <div class="w-20 h-20 bg-emerald-50 dark:bg-emerald-500/10 rounded-[2.5rem] flex items-center justify-center mx-auto text-emerald-600">
+             <i class="ti ti-shield-check text-4xl"></i>
+          </div>
+
+          <div class="space-y-3">
+             <h3 class="text-2xl font-black text-slate-900 dark:text-white tracking-tight">Production Access</h3>
+             <p class="text-slate-500 dark:text-slate-400 font-medium leading-relaxed px-4">
+                You are about to switch to the **Live Environment**. All actions performed here will use real production credentials. Ensure your callback URLs are configured for production.
+             </p>
+          </div>
+
+          <div class="grid grid-cols-2 gap-4 pt-4">
+             <button @click="showLiveWarning = false" class="px-8 py-4 bg-slate-100 dark:bg-white/5 text-slate-900 dark:text-white rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-slate-200 transition-all">Cancel</button>
+             <button @click="confirmLive" class="px-8 py-4 bg-emerald-600 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl shadow-emerald-500/20 hover:scale-105 transition-all">Enter Live Mode</button>
+          </div>
+       </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.font-outfit { font-family: 'Outfit', sans-serif; }
+.animate-fade-in { animation: fadeIn 0.3s ease-out; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 </style>

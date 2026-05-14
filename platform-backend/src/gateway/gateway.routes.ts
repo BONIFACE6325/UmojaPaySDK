@@ -40,6 +40,50 @@ router.get('/payment/:reference', validateApiKey, async (req: any, res) => {
     }
 });
 
+// MSISDN Name Lookup (Verify credentials + return network info)
+router.post('/lookup', validateApiKey, async (req: any, res) => {
+    const { phone } = req.body;
+    const environment = req.query.environment as string;
+
+    // Get ClickPesa creds from headers
+    const cpClientId = req.headers['x-cp-client-id'] as string;
+    const cpApiKey = req.headers['x-cp-api-key'] as string;
+
+    try {
+        if (environment === 'live' && cpClientId && cpApiKey) {
+            console.log(`[Lookup] Verifying credentials for ${phone} via ClickPesa...`);
+
+            const baseUrl = 'https://api.clickpesa.com';
+
+            // Get Token to verify credentials are valid
+            const tokenRes = await axios({
+                method: 'POST',
+                url: `${baseUrl}/third-parties/generate-token`,
+                headers: { 'client-id': cpClientId, 'api-key': cpApiKey },
+                timeout: 10000
+            });
+            const tokenData = tokenRes.data as any;
+            const token = tokenData.access_token || tokenData.token;
+
+            if (!token) throw new Error('No token returned');
+
+            // ClickPesa does not provide standalone MSISDN name lookup.
+            // Return phone number formatted as the customer identifier.
+            return res.json({ name: null, phone, verified: true });
+        }
+
+        // Sandbox fallback - return simulated name
+        const names = ["AMANI J. MASSAWE", "ZUHURA H. SAIDI", "IBRAHIM K. BAKARI", "NEEMA S. MOLLEL", "BONIFACE L. MUSHI"];
+        await new Promise(r => setTimeout(r, 800));
+        res.json({ name: names[Math.floor(Math.random() * names.length)], phone, verified: true });
+    } catch (e: any) {
+        console.error(`[Lookup] Failed:`, e.response?.data || e.message);
+        // Return phone without name - frontend will show phone as identifier
+        res.json({ name: null, phone, verified: false });
+    }
+});
+
+
 // Sync Transaction Status (Manual/Poll)
 router.post('/payment/:reference/sync', validateApiKey, async (req: any, res) => {
     try {

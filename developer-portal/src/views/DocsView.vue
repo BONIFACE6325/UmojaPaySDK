@@ -10,11 +10,9 @@ const layout = computed(() => auth.isAuthenticated ? DashboardLayout : PublicLay
 </script>
 
 <template>
-  <component :is="layout" :key="$route.path">
-    <div :key="$route.path" :class="auth.isAuthenticated ? '' : 'max-w-7xl mx-auto px-4 lg:px-0 py-10'">
-      <DocsContent :showSidebar="!auth.isAuthenticated" />
-    </div>
-  </component>
+  <div class="min-h-screen bg-[#f1f3f5] dark:bg-[#0f0f0f]">
+    <DocsContent :showSidebar="true" />
+  </div>
 </template>
 
 <style scoped>

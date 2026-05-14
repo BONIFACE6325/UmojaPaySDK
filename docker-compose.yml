@@ -1,19 +1,19 @@
-version: '3.8'
-
 services:
   # 1. Backend Service
   backend_v2:
     build: ./platform-backend
+    command: npx ts-node-dev --poll --respawn --transpile-only src/server.ts
     ports:
       - "4001:4000"
     volumes:
       - ./platform-backend:/app
       - ./sdk-js:/sdk-js
-      - /app/node_modules # Inazuia local node_modules kufuta za ndani ya container
+      - /app/node_modules
     environment:
       - NODE_ENV=development
       - PORT=4000
-      - TS_NODE_TRANSPILE_ONLY=true
+    networks:
+      - tzpay_net
 
   # 2. Frontend Service
   frontend_v2:
@@ -25,17 +25,22 @@ services:
       - /app/node_modules
     environment:
       - VITE_API_URL=http://localhost:4001
+    networks:
+      - tzpay_net
 
-  # 3. Ngrok Service (Kwa ajili ya Webhooks)
+  # 3. Ngrok Service (Fixed domain for ClickPesa Webhooks)
   ngrok:
     image: ngrok/ngrok:latest
-    command:
-      - "http"
-      - "backend_v2:4000"
-      - "--domain=unbullying-laky-marcy.ngrok-free.dev"
+    command: http --url=unbullying-laky-marcy.ngrok-free.dev backend_v2:4000
+    ports:
+      - "4040:4040"
     environment:
-      - NGROK_AUTHTOKEN=${NGROK_AUTHTOKEN} # Utaiweka kwenye .env file
+      - NGROK_AUTHTOKEN=${NGROK_AUTHTOKEN}
     depends_on:
       - backend_v2
+    networks:
+      - tzpay_net
 
-
+networks:
+  tzpay_net:
+    driver: bridge

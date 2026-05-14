@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import { ref, onMounted, watch, computed } from 'vue';
+import { ref, onMounted, watch } from 'vue';
 import axios from 'axios';
 import DashboardLayout from '../layouts/DashboardLayout.vue';
-import PaymentForm from '../components/PaymentForm.vue';
 import TransactionList from '../components/TransactionList.vue';
-import CodeEditor from '../components/CodeEditor.vue';
 import { useAuthStore } from '../stores/auth';
 import { useEnvStore } from '../stores/env';
 
@@ -17,11 +15,6 @@ interface Application {
     callback_url: string;
 }
 
-interface Toast {
-    message: string;
-    type: 'success' | 'error';
-}
-
 const auth = useAuthStore();
 const env = useEnvStore();
 const apps = ref<Application[]>([]);
@@ -29,7 +22,7 @@ const selectedApp = ref<Application | null>(null);
 const showCreateModal = ref(false);
 const showSettingsModal = ref(false);
 const editingApp = ref<Partial<Application>>({ id: undefined, name: '', callback_url: '' });
-const toast = ref<Toast | null>(null);
+const toast = ref<{ message: string; type: 'success' | 'error' } | null>(null);
 
 const newApp = ref({
     name: '',
@@ -37,21 +30,11 @@ const newApp = ref({
     callback_url: 'http://127.0.0.1:5000/umojapay/webhook'
 });
 
-const paymentForm = ref({
-    phone: '255754000000',
-    amount: 1000,
-    currency: 'TZS',
-    cpClientId: localStorage.getItem('cp_client_id') || 'IDhVQhSpW1EEpUe8d9co4vo6Jlvk1wD7',
-    cpApiKey: localStorage.getItem('cp_api_key') || 'SKWpdLjsDIIBxG2pCTpYRKq55144PStwak0xw8WPzY'
-});
-
 const showSecret = ref<Record<number, boolean>>({});
 
 const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     toast.value = { message, type };
-    setTimeout(() => {
-        toast.value = null;
-    }, 3000);
+    setTimeout(() => { toast.value = null; }, 3000);
 };
 
 const fetchApps = async () => {
@@ -114,20 +97,6 @@ const copyToClipboard = (text: string, label: string) => {
     showToast(`${label} copied to clipboard`);
 };
 
-const paymentParams = computed(() => {
-    // We always use the selected app's keys so the backend knows which app's transactions to show.
-    // The 'environment' parameter sent by the components will handle the Live/Sandbox filtering.
-    return {
-        apiKey: selectedApp.value?.api_key || '',
-        apiSecret: selectedApp.value?.api_secret || '',
-        phone: paymentForm.value.phone,
-        amount: paymentForm.value.amount,
-        currency: paymentForm.value.currency,
-        cpClientId: paymentForm.value.cpClientId,
-        cpApiKey: paymentForm.value.cpApiKey
-    };
-});
-
 onMounted(() => {
     if (auth.token) {
         axios.defaults.headers.common['Authorization'] = `Bearer ${auth.token}`;
@@ -143,175 +112,150 @@ watch(() => env.currentEnv, () => {
 
 <template>
     <DashboardLayout>
-        <div class="min-h-screen bg-slate-50 relative">
-            <!-- Toast Notification -->
-            <div v-if="toast" :class="`fixed top-8 right-8 z-[100] p-5 rounded-[1.5rem] shadow-2xl backdrop-blur-xl transition-all animate-fade-in border ${toast?.type === 'success' ? 'bg-emerald-500/90 border-emerald-400/50' : 'bg-rose-500/90 border-rose-400/50'} text-white shadow-2xl font-black uppercase text-xs`">
+        <!-- Header Bar: Compact & Integrated -->
+        <header class="h-16 bg-white dark:bg-[#1a1a1a] border-b border-black/5 dark:border-white/5 px-8 flex items-center justify-between sticky top-0 z-40 shadow-sm shrink-0">
+            <div class="flex items-center space-x-2 overflow-x-auto no-scrollbar scroll-smooth flex-1 mr-8">
+                <button v-for="app in apps" :key="app.id" 
+                        @click="selectedApp = app"
+                        :class="`px-4 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-2 border ${selectedApp?.id === app.id ? 'bg-emerald-600 border-emerald-600 text-white shadow-md shadow-emerald-600/10' : 'bg-white dark:bg-[#222] border-slate-200 dark:border-white/5 text-slate-500 hover:bg-slate-50'}`">
+                    <i class="ti ti-apps text-sm"></i>
+                    {{ app.name }}
+                </button>
+                <button @click="showCreateModal = true" class="w-8 h-8 flex items-center justify-center bg-slate-100 dark:bg-white/5 hover:bg-slate-200 text-slate-500 rounded-lg transition-all">
+                    <i class="ti ti-plus font-bold text-xs"></i>
+                </button>
+            </div>
+            <div :class="env.isSandbox ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400' : 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'" class="px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest border border-current/20 flex items-center gap-2">
+                <i :class="env.isSandbox ? 'ti ti-flask' : 'ti ti-rocket'"></i>
+                {{ env.currentEnv }}
+            </div>
+        </header>
+
+        <div class="p-8 space-y-8 max-w-6xl mx-auto">
+            <!-- Toast -->
+            <div v-if="toast" :class="`fixed top-6 right-6 z-[100] px-4 py-3 rounded-xl shadow-xl backdrop-blur-xl transition-all animate-fade-in border ${toast?.type === 'success' ? 'bg-emerald-500/95 border-emerald-400/50' : 'bg-rose-500/95 border-rose-400/50'} text-white font-bold text-xs tracking-wide`">
                 {{ toast?.message }}
             </div>
 
-            <!-- Top App Tabs & Navigation Bar -->
-            <div class="bg-white border-b border-slate-100 sticky top-0 z-40 shadow-sm">
-                <div class="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
-                    <div class="flex items-center space-x-2 overflow-x-auto no-scrollbar scroll-smooth flex-1 mr-8">
-                        <button v-for="app in apps" :key="app.id" 
-                                @click="selectedApp = app"
-                                :class="`px-6 py-2.5 rounded-[1.25rem] text-xs font-black transition-all whitespace-nowrap ${selectedApp?.id === app.id ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/20' : 'bg-slate-50 text-slate-400 hover:bg-slate-100'}`">
-                            {{ app.name }}
-                        </button>
-                        <button @click="showCreateModal = true" class="p-2.5 bg-slate-50 hover:bg-slate-100 text-slate-400 rounded-full transition-all">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 4v16m8-8H4"></path></svg>
-                        </button>
-                    </div>
-                    
-                    <div class="flex items-center space-x-4">
-                        <div class="flex items-center bg-slate-100 p-1 rounded-2xl">
-                            <button @click="env.toggleEnv()" :class="`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${!env.isLive ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400'}`">Sandbox</button>
-                            <button @click="env.toggleEnv()" :class="`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${env.isLive ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-400'}`">Live</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="max-w-7xl mx-auto px-6 py-12 space-y-12">
-                <!-- App Identity & Settings Header -->
-                <div v-if="selectedApp" class="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 animate-fade-in">
-                    <div>
-                        <div class="flex items-center space-x-3 mb-2">
-                            <h1 class="text-4xl font-black text-slate-900 tracking-tighter">{{ selectedApp.name }}</h1>
-                            <button @click="openSettings(selectedApp)" class="p-2 text-slate-400 hover:text-blue-600 transition-colors">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+            <div v-if="selectedApp" class="animate-fade-in space-y-8">
+                <!-- App Info Header: More Compact -->
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-8 bg-white dark:bg-[#1a1a1a] p-8 rounded-2xl border border-black/5 dark:border-white/5 shadow-sm">
+                    <div class="space-y-1 flex-1">
+                        <div class="flex items-center gap-2">
+                            <h1 class="text-3xl font-black text-slate-900 dark:text-white tracking-tight">{{ selectedApp.name }}</h1>
+                            <button @click="openSettings(selectedApp)" class="p-1.5 text-slate-400 hover:text-emerald-600 transition-colors">
+                                <i class="ti ti-settings text-xl"></i>
                             </button>
                         </div>
-                        <p class="text-slate-500 font-medium">{{ selectedApp.description }}</p>
+                        <p class="text-sm text-slate-500 dark:text-slate-400 font-medium">{{ selectedApp.description }}</p>
                     </div>
-                    <div class="flex flex-col md:flex-row gap-4 w-full md:w-auto">
-                        <div class="bg-white p-4 rounded-3xl border border-slate-100 shadow-sm flex-1 min-w-[280px]">
-                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 ml-1">Public Key</label>
-                            <div class="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl">
-                                <code class="text-[10px] font-mono text-blue-600 truncate mr-4">{{ selectedApp.api_key }}</code>
-                                <button @click="copyToClipboard(selectedApp.api_key, 'Public Key')" class="text-slate-300 hover:text-blue-600"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg></button>
+
+                    <div class="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
+                        <div class="flex-1 sm:w-64">
+                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1">Public Key (App ID)</label>
+                            <div class="flex items-center justify-between bg-slate-50 dark:bg-white/5 px-3 py-2 rounded-xl border border-black/5">
+                                <code class="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 truncate mr-3">{{ selectedApp.api_key }}</code>
+                                <button @click="copyToClipboard(selectedApp.api_key, 'App ID')" class="text-slate-300 hover:text-emerald-600 transition-colors"><i class="ti ti-copy text-sm"></i></button>
                             </div>
                         </div>
-                        <div class="bg-white p-4 rounded-3xl border border-slate-100 shadow-sm flex-1 min-w-[280px]">
-                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 ml-1">Secret Key</label>
-                            <div class="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl">
-                                <code class="text-[10px] font-mono text-emerald-600 truncate mr-4">{{ showSecret[selectedApp.id] ? selectedApp.api_secret : '••••••••••••••••••••' }}</code>
+                        <div class="flex-1 sm:w-64">
+                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1">Private Key (Secret)</label>
+                            <div class="flex items-center justify-between bg-slate-50 dark:bg-white/5 px-3 py-2 rounded-xl border border-black/5">
+                                <code class="text-[11px] font-mono text-blue-600 dark:text-blue-400 truncate mr-3">{{ showSecret[selectedApp.id] ? selectedApp.api_secret : '••••••••••••••••' }}</code>
                                 <div class="flex items-center space-x-2">
-                                    <button @click="showSecret[selectedApp.id] = !showSecret[selectedApp.id]" class="text-slate-300 hover:text-slate-600"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg></button>
-                                    <button @click="copyToClipboard(selectedApp.api_secret, 'Secret Key')" class="text-slate-300 hover:text-emerald-600"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg></button>
+                                    <button @click="showSecret[selectedApp.id] = !showSecret[selectedApp.id]" class="text-slate-300 hover:text-slate-600 transition-colors"><i class="ti text-sm" :class="showSecret[selectedApp.id] ? 'ti-eye-off' : 'ti-eye'"></i></button>
+                                    <button @click="copyToClipboard(selectedApp.api_secret, 'App Secret')" class="text-slate-300 hover:text-blue-600 transition-colors"><i class="ti ti-copy text-sm"></i></button>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Playground Area: Simulator & Code Explorer -->
-                <div v-if="selectedApp" class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch animate-fade-in animation-delay-200">
-                    <!-- Left: Simulator Form (40% width) -->
-                    <div class="lg:col-span-5 flex flex-col space-y-4">
-                        <div class="flex items-center justify-between px-2">
-                            <h3 class="text-xs font-black text-slate-400 uppercase tracking-[0.2em]">Terminal Simulator</h3>
-                            <span class="text-[10px] font-bold text-blue-500 bg-blue-50 px-2 py-0.5 rounded-lg">Interactive</span>
+                <!-- Testing Lab CTA: Better Integration -->
+                <div class="bg-gradient-to-br from-slate-800 to-slate-900 dark:from-[#222] dark:to-[#111] rounded-2xl p-8 text-white flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl border border-white/5">
+                    <div class="space-y-1">
+                        <div class="flex items-center gap-2 mb-1">
+                           <span class="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 text-[9px] font-black uppercase rounded-md border border-emerald-500/20">Recommended</span>
+                           <h3 class="text-xl font-bold">Interactive Testing Playground</h3>
                         </div>
-                        <PaymentForm 
-                            class="flex-1"
-                            v-model:phone="paymentForm.phone"
-                            v-model:amount="paymentForm.amount"
-                            v-model:currency="paymentForm.currency"
-                            v-model:cpClientId="paymentForm.cpClientId"
-                            v-model:cpApiKey="paymentForm.cpApiKey"
-                            :apiKey="paymentParams.apiKey" 
-                            :apiSecret="paymentParams.apiSecret" 
-                            @onSuccess="fetchApps" 
-                        />
+                        <p class="text-slate-400 text-sm font-medium">Test your USSD Push and Webhooks for <span class="text-white font-bold">{{ selectedApp.name }}</span> in a simulated environment.</p>
                     </div>
-
-                    <!-- Right: Multi-language Code Explorer (60% width) -->
-                    <div class="lg:col-span-7 flex flex-col space-y-4">
-                        <div class="flex items-center justify-between px-2">
-                            <h3 class="text-xs font-black text-slate-400 uppercase tracking-[0.2em]">Integration Snippets</h3>
-                            <div class="flex items-center space-x-2">
-                                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                                <span class="text-[10px] font-bold text-slate-400 uppercase">Live Preview</span>
-                            </div>
-                        </div>
-                        <div class="flex-1">
-                             <CodeEditor 
-                                class="h-full"
-                                v-model:phone="paymentForm.phone"
-                                v-model:amount="paymentForm.amount"
-                                v-model:cpClientId="paymentForm.cpClientId"
-                                v-model:cpApiKey="paymentForm.cpApiKey"
-                                :apiKey="paymentParams.apiKey"
-                                :apiSecret="paymentParams.apiSecret"
-                            />
-                        </div>
-                    </div>
+                    <router-link to="/lab" class="px-8 py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-xs uppercase tracking-widest transition-all shadow-lg shadow-emerald-600/20">Launch Testing Lab</router-link>
                 </div>
 
-                <!-- Transactions History: Full Width -->
-                <div v-if="selectedApp" class="space-y-6 pt-12 animate-fade-in animation-delay-400">
-                    <div class="flex items-center justify-between px-2">
-                        <h3 class="text-xs font-black text-slate-400 uppercase tracking-[0.2em]">Real-time Transaction Feed</h3>
-                        <button @click="fetchApps" class="text-[10px] font-black text-blue-600 hover:underline uppercase tracking-widest">Refresh logs</button>
+                <!-- Transaction Logs: Clean Grid -->
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between px-1">
+                        <h3 class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                            Live Activity Stream
+                        </h3>
+                        <button @click="fetchApps" class="text-[10px] font-black text-emerald-600 uppercase tracking-widest hover:underline">Refresh</button>
                     </div>
-                    <div class="bg-white rounded-[2.5rem] border border-slate-100 shadow-xl overflow-hidden">
-                        <TransactionList :apiKey="paymentParams.apiKey" :apiSecret="paymentParams.apiSecret" />
+                    <div class="bg-white dark:bg-[#1a1a1a] rounded-2xl border border-black/5 dark:border-white/5 shadow-sm overflow-hidden">
+                        <TransactionList :apiKey="selectedApp.api_key" :apiSecret="selectedApp.api_secret" />
                     </div>
-                </div>
-
-                <!-- Empty State -->
-                <div v-if="apps.length === 0" class="h-[600px] flex flex-col items-center justify-center text-center p-12">
-                    <div class="w-24 h-24 bg-slate-100 rounded-full flex items-center justify-center mb-8 text-4xl animate-bounce">📁</div>
-                    <h2 class="text-2xl font-black text-slate-900 mb-3">No Application Yet</h2>
-                    <p class="text-slate-500 font-medium max-w-sm mx-auto mb-8">Register your first application to get your API credentials and start testing.</p>
-                    <button @click="showCreateModal = true" class="px-10 py-4 bg-blue-600 text-white rounded-2xl font-black shadow-xl shadow-blue-600/20">Launch First App</button>
                 </div>
             </div>
 
-            <!-- Modals -->
-            <!-- Create App Modal -->
-            <div v-if="showCreateModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-md flex items-center justify-center z-[200] p-4">
-                <div class="bg-white p-12 rounded-[3rem] w-full max-w-lg shadow-2xl relative overflow-hidden animate-scale-in">
-                    <div class="absolute top-0 left-0 w-full h-1 bg-blue-600"></div>
-                    <h3 class="text-3xl font-black text-slate-900 mb-2">New Workspace</h3>
-                    <p class="text-slate-500 font-medium mb-8">Initialize your project credentials.</p>
-                    <form @submit.prevent="createApp" class="space-y-6">
-                        <input v-model="newApp.name" placeholder="App Name" class="w-full bg-slate-50 border border-slate-100 rounded-2xl p-5 outline-none focus:ring-4 focus:ring-blue-500/10 font-bold" required />
-                        <textarea v-model="newApp.description" placeholder="Brief description" class="w-full bg-slate-50 border border-slate-100 rounded-2xl p-5 outline-none focus:ring-4 focus:ring-blue-500/10 font-medium h-32" required></textarea>
-                        <div class="flex justify-end space-x-6 pt-4">
-                            <button type="button" @click="showCreateModal = false" class="font-black text-slate-400">Cancel</button>
-                            <button type="submit" class="px-10 py-4 bg-blue-600 text-white rounded-2xl font-black shadow-xl shadow-blue-600/20">Create App</button>
-                        </div>
-                    </form>
+            <!-- Empty State: Refined -->
+            <div v-if="apps.length === 0" class="h-[60vh] flex flex-col items-center justify-center text-center space-y-6">
+                <div class="w-20 h-20 bg-slate-100 dark:bg-white/5 rounded-2xl flex items-center justify-center text-4xl animate-bounce">
+                    <i class="ti ti-folder-plus text-slate-300"></i>
                 </div>
+                <div class="space-y-1">
+                    <h2 class="text-2xl font-black text-slate-900 dark:text-white tracking-tight">No Applications Yet</h2>
+                    <p class="text-sm text-slate-500 dark:text-slate-400 font-medium max-w-sm mx-auto leading-relaxed">Initialize your first workspace to generate API credentials and start building.</p>
+                </div>
+                <button @click="showCreateModal = true" class="px-8 py-4 bg-emerald-600 text-white rounded-xl font-black text-xs uppercase tracking-widest shadow-xl shadow-emerald-600/20 hover:scale-105 transition-all">Create New App</button>
             </div>
+        </div>
 
-            <!-- Settings Modal -->
-            <div v-if="showSettingsModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-md flex items-center justify-center z-[200] p-4">
-                <div class="bg-white p-12 rounded-[3rem] w-full max-w-lg shadow-2xl relative overflow-hidden animate-scale-in">
-                    <div class="absolute top-0 left-0 w-full h-1 bg-emerald-500"></div>
-                    <div class="flex justify-between items-start mb-8">
-                        <h3 class="text-3xl font-black text-slate-900">Configuration</h3>
-                        <button @click="showSettingsModal = false" class="text-slate-400 hover:text-slate-900"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M6 18L18 6M6 6l12 12"></path></svg></button>
+        <!-- Create App Modal: Refined -->
+        <div v-if="showCreateModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-[200] p-6 animate-fade-in">
+            <div class="bg-white dark:bg-[#1a1a1a] p-10 rounded-[2rem] w-full max-w-lg shadow-2xl border border-black/5 relative">
+                <h3 class="text-2xl font-black text-slate-900 dark:text-white mb-1">New Workspace</h3>
+                <p class="text-sm text-slate-500 dark:text-slate-400 font-medium mb-8">Set up your project credentials.</p>
+                <form @submit.prevent="createApp" class="space-y-5">
+                    <div class="space-y-1.5">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">App Name</label>
+                        <input v-model="newApp.name" placeholder="e.g. My Online Store" class="w-full bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl p-4 outline-none focus:border-emerald-500/50 font-bold text-slate-900 dark:text-white text-sm" required />
                     </div>
-                    <form @submit.prevent="updateApp" class="space-y-8">
-                        <div class="space-y-2">
-                            <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Webhook URL</label>
-                            <input v-model="editingApp.callback_url" placeholder="https://..." class="w-full bg-slate-50 border border-slate-100 rounded-2xl p-5 font-mono text-sm outline-none focus:ring-4 focus:ring-emerald-500/10" required />
-                        </div>
-                        <div class="flex justify-between items-center pt-4">
-                             <button type="button" @click="deleteApp(editingApp.id!)" class="text-xs font-black text-rose-500 hover:text-rose-600 transition-colors flex items-center">
-                                 <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                 Delete Application
-                             </button>
-                             <div class="flex space-x-6">
-                                 <button type="button" @click="showSettingsModal = false" class="font-black text-slate-400">Discard</button>
-                                 <button type="submit" class="px-10 py-4 bg-emerald-600 text-white rounded-2xl font-black shadow-xl shadow-emerald-600/20">Save Webhook</button>
-                             </div>
-                        </div>
-                    </form>
+                    <div class="space-y-1.5">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Description</label>
+                        <textarea v-model="newApp.description" placeholder="Briefly describe this app" class="w-full bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl p-4 outline-none focus:border-emerald-500/50 font-medium text-slate-900 dark:text-white text-sm h-28" required></textarea>
+                    </div>
+                    <div class="flex justify-end gap-6 pt-4 items-center">
+                        <button type="button" @click="showCreateModal = false" class="font-bold text-slate-400 text-[11px] uppercase tracking-widest hover:text-slate-600">Cancel</button>
+                        <button type="submit" class="px-8 py-3.5 bg-emerald-600 text-white rounded-xl font-black text-xs uppercase tracking-widest shadow-lg shadow-emerald-600/10 hover:bg-emerald-500">Create Workspace</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Settings Modal: Refined -->
+        <div v-if="showSettingsModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-[200] p-6 animate-fade-in">
+            <div class="bg-white dark:bg-[#1a1a1a] p-10 rounded-[2rem] w-full max-w-lg shadow-2xl border border-black/5 relative">
+                <div class="mb-8">
+                    <h3 class="text-2xl font-black text-slate-900 dark:text-white">Workspace Settings</h3>
+                    <p class="text-slate-500 dark:text-slate-400 text-sm font-medium">Manage your configuration and status.</p>
                 </div>
+                <form @submit.prevent="updateApp" class="space-y-6">
+                    <div class="space-y-1.5">
+                        <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Webhook URL</label>
+                        <input v-model="editingApp.callback_url" placeholder="https://your-api.com/webhook" class="w-full bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl p-4 font-mono text-[13px] outline-none focus:border-blue-500/50 text-slate-900 dark:text-white" required />
+                    </div>
+                    <div class="flex justify-between items-center pt-6 border-t border-black/5 mt-4">
+                         <button type="button" @click="deleteApp(editingApp.id!)" class="text-[9px] font-black text-rose-500 hover:text-rose-600 uppercase tracking-widest flex items-center gap-2">
+                             <i class="ti ti-trash text-sm"></i>
+                             Delete App
+                         </button>
+                         <div class="flex gap-4 items-center">
+                             <button type="button" @click="showSettingsModal = false" class="font-bold text-slate-400 text-[11px] uppercase tracking-widest">Discard</button>
+                             <button type="submit" class="px-6 py-3 bg-blue-600 text-white rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg">Save Changes</button>
+                         </div>
+                    </div>
+                </form>
             </div>
         </div>
     </DashboardLayout>
@@ -319,13 +263,7 @@ watch(() => env.currentEnv, () => {
 
 <style scoped>
 .animate-fade-in { animation: fadeIn 0.4s ease-out; }
-.animate-scale-in { animation: scaleIn 0.3s ease-out; }
-.animation-delay-200 { animation-delay: 0.2s; }
-.animation-delay-400 { animation-delay: 0.4s; }
-
-@keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes scaleIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
-
+@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 </style>

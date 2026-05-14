@@ -5,6 +5,7 @@ import DashboardView from '../views/DashboardView.vue';
 import LoginView from '../views/LoginView.vue';
 import RegisterView from '../views/RegisterView.vue';
 import DocsView from '../views/DocsView.vue';
+import LabView from '../views/LabView.vue';
 const router = createRouter({
     history: createWebHistory(import.meta.env.BASE_URL),
     routes: [
@@ -33,6 +34,12 @@ const router = createRouter({
             path: '/docs',
             name: 'docs',
             component: DocsView,
+            meta: { requiresAuth: true }
+        },
+        {
+            path: '/lab',
+            name: 'lab',
+            component: LabView,
             meta: { requiresAuth: true }
         }
     ]

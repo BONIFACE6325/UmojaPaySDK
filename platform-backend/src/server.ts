@@ -48,10 +48,10 @@ app.use('/api', gatewayRoutes); // SDK uses this with API Key
 app.get('/health', (req, res) => res.json({ status: 'active', time: new Date().toISOString() }));
 
 // Start Server
-const server = app.listen(PORT, async () => {
+const server = app.listen(Number(PORT), '0.0.0.0', async () => {
     console.log(`\n🚀 TZPAY BACKEND STARTED`);
     console.log(`----------------------------------------`);
-    console.log(`URL: http://127.0.0.1:${PORT}`);
+    console.log(`URL: http://0.0.0.0:${PORT}`);
     console.log(`Time: ${new Date().toISOString()}`);
     
     try {
