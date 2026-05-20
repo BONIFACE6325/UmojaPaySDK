@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
 import axios from 'axios';
 import { useEnvStore } from '../stores/env';
 import UssdSimulator from './UssdSimulator.vue';
@@ -21,21 +21,77 @@ const loading = ref(false);
 const message = ref<{ text: string; type: 'success' | 'error' } | null>(null);
 const showSimulator = ref(false);
 
-const handlePayClick = () => {
+// Real-time phone auto-format: 07... → 2557...
+const handlePhoneInput = (event: Event) => {
+    let val = (event.target as HTMLInputElement).value.replace(/\D/g, ''); // digits only
+    if (val.startsWith('0')) {
+        val = '255' + val.substring(1);
+    }
+    emit('update:phone', val);
+    // Force the input to show the formatted value
+    (event.target as HTMLInputElement).value = val;
+};
+
+const handlePayClick = async () => {
     if (loading.value) return;
+    
     if (!props.phone || !props.amount) {
-        message.value = { text: 'Tafadhali weka namba ya simu na kiasi', type: 'error' };
+        message.value = { text: 'Please enter phone number and amount', type: 'error' };
         return;
     }
-    if (env.isLive) {
-        processActualPayment();
-    } else {
-        showSimulator.value = true;
+
+    // Auto-format phone number if it starts with 0
+    let phoneStr = String(props.phone).trim();
+    if (phoneStr.startsWith('0')) {
+        phoneStr = '255' + phoneStr.substring(1);
+        emit('update:phone', phoneStr); // Update the input field
+    }
+
+    // Strict validation: must start with 255 and be exactly 12 digits
+    if (!/^255[0-9]{9}$/.test(phoneStr)) {
+        message.value = { text: 'Phone number must start with 255 and be exactly 12 digits', type: 'error' };
+        return;
+    }
+
+    if (props.amount < 100) {
+        message.value = { text: 'Minimum amount is TZS 100', type: 'error' };
+        return;
+    }
+
+    // Reset UI state
+    loading.value = true;
+    message.value = null;
+    showSimulator.value = false; // hide any previous simulator popup before validation
+
+
+    try {
+        // Validate API Keys by pinging the backend before showing simulator
+        await axios.get(`/api/transactions?environment=${env.isLive ? 'live' : 'sandbox'}`, {
+            headers: {
+                'Authorization': `Bearer ${props.apiKey}`,
+                'X-API-Secret': props.apiSecret
+            }
+        });
+
+        if (env.isLive) {
+            processActualPayment();
+        } else {
+            loading.value = false;
+            showSimulator.value = true;
+        }
+    } catch (e: any) {
+        // Ensure simulator is hidden on API validation failure
+        showSimulator.value = false;
+        loading.value = false;
+        message.value = {
+            text: e.response?.data?.error || 'Invalid API Key or API Secret',
+            type: 'error'
+        };
     }
 };
 
 
-const processActualPayment = async (forceStatus?: string) => {
+const processActualPayment = async (simStatus?: string) => {
     loading.value = true;
     message.value = null;
     showSimulator.value = false;
@@ -46,8 +102,12 @@ const processActualPayment = async (forceStatus?: string) => {
             phone: props.phone,
             currency: props.currency,
             reference: 'REF-' + Date.now(),
-            force_status: forceStatus
         };
+
+        // If in sandbox, use the status from simulator
+        if (!env.isLive && simStatus) {
+            payload.force_status = simStatus;
+        }
 
         if (env.isLive) {
             payload.live_credentials = {
@@ -65,11 +125,18 @@ const processActualPayment = async (forceStatus?: string) => {
             }
         });
 
-        message.value = { text: `✓ Muamala umeanza: ${result.data.reference}`, type: 'success' };
+        // Use simStatus for immediate UI feedback in Sandbox, otherwise fallback to API response status
+        const finalStatus = (!env.isLive && simStatus) ? simStatus : result.data.status;
+
+        if (finalStatus === 'FAILED') {
+            message.value = { text: 'Payment Failed: Invalid PIN', type: 'error' };
+        } else {
+            message.value = { text: `Payment Success: ${result.data.reference}`, type: 'success' };
+        }
         emit('onSuccess');
     } catch (e: any) {
         message.value = {
-            text: e.response?.data?.error || 'Imeshindwa kuanzisha malipo.',
+            text: e.response?.data?.error || 'Failed to initiate payment.',
             type: 'error'
         };
     } finally {
@@ -77,9 +144,10 @@ const processActualPayment = async (forceStatus?: string) => {
     }
 };
 
+
 const handleSimCancel = () => {
     showSimulator.value = false;
-    message.value = { text: 'Muamala umeghairiwa.', type: 'error' };
+    message.value = { text: 'Transaction cancelled.', type: 'error' };
 };
 </script>
 
@@ -116,12 +184,12 @@ const handleSimCancel = () => {
             <!-- Payment Fields -->
             <div class="grid grid-cols-2 gap-3">
                 <div class="space-y-1.5">
-                    <label class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Namba ya Simu</label>
-                    <input :value="phone" @input="emit('update:phone', ($event.target as HTMLInputElement).value)" type="text" class="w-full bg-slate-50 dark:bg-white/5 border border-black/5 dark:border-white/10 rounded-xl p-3.5 font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500/50 transition-all text-sm" placeholder="255XXXXXXXXX" />
+                    <label class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Phone Number</label>
+                    <input :value="phone" @input="handlePhoneInput" type="text" maxlength="12" class="w-full bg-slate-50 dark:bg-white/5 border border-black/5 dark:border-white/10 rounded-xl p-3.5 font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500/50 transition-all text-sm" placeholder="255XXXXXXXXX" />
                 </div>
                 <div class="space-y-1.5">
-                    <label class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Kiasi (TZS)</label>
-                    <input :value="amount" @input="emit('update:amount', Number(($event.target as HTMLInputElement).value))" type="number" class="w-full bg-slate-50 dark:bg-white/5 border border-black/5 dark:border-white/10 rounded-xl p-3.5 font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500/50 transition-all text-sm" placeholder="1,000" />
+                    <label class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Amount (TZS)</label>
+                    <input :value="amount || null" @input="emit('update:amount', Number(($event.target as HTMLInputElement).value))" type="number" class="w-full bg-slate-50 dark:bg-white/5 border border-black/5 dark:border-white/10 rounded-xl p-3.5 font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500/50 transition-all text-sm" placeholder="1,000" />
                 </div>
             </div>
 
@@ -129,7 +197,7 @@ const handleSimCancel = () => {
             <button @click="handlePayClick" :disabled="loading" class="w-full py-4 rounded-2xl font-black text-xs uppercase tracking-widest transition-all flex items-center justify-center gap-3 bg-emerald-600 text-white shadow-lg shadow-emerald-500/20 hover:bg-emerald-500 hover:scale-[1.02] active:scale-95 disabled:opacity-50">
                 <i v-if="loading" class="ti ti-loader-2 animate-spin text-base"></i>
                 <i v-else class="ti ti-send text-base"></i>
-                <span>{{ loading ? 'INATUMA...' : (env.isLive ? 'LIPA SASA' : 'JARIBIO') }}</span>
+                <span>{{ loading ? 'PROCESSING...' : (env.isLive ? 'PAY NOW' : 'SIMULATE') }}</span>
             </button>
 
             <!-- Message -->

@@ -19,7 +19,7 @@ watch(() => route.path, (newPath) => {
 
 const handleLogout = () => {
     auth.logout();
-    router.push('/login');
+    window.location.href = '/login';
 };
 
 const handleEnvToggle = (target: 'sandbox' | 'live') => {

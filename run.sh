@@ -4,9 +4,10 @@ echo ""
 echo "🚀 Starting UmojaPay Infrastructure..."
 echo "-------------------------------------------------------"
 
-# 1. Force remove ALL old/stuck containers (the proven fix)
-echo "🧹 Cleaning up old containers..."
-sudo docker rm -f $(sudo docker ps -aq) > /dev/null 2>&1
+# 1. Stop and remove only this project's containers (safe cleanup)
+echo "🧹 Cleaning up old project containers..."
+sudo docker-compose down --remove-orphans > /dev/null 2>&1
+sudo docker rm -f tzpaylibrary_frontend_v2_1 tzpaylibrary_backend_v2_1 tzpaylibrary_ngrok_1 > /dev/null 2>&1
 
 # 2. Start all services fresh
 echo "📦 Launching all services..."

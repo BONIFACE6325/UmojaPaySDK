@@ -1,15 +1,11 @@
-FROM node:22-alpine
+FROM node:22-slim
 
 WORKDIR /app
 
-# 1. Install system essentials
-RUN apk add --no-cache psmisc
+# 1. Install system essentials (Debian equivalent of Alpine packages)
+RUN apt-get update && apt-get install -y psmisc && rm -rf /var/lib/apt/lists/*
 
-# 2. Copy and install dependencies INSIDE the container
-COPY package*.json ./
-RUN npm install
-
-# 3. Copy source code
+# 2. Copy source code (dependencies are run from host volume in dev)
 COPY . .
 
 EXPOSE 4000

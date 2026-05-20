@@ -104,6 +104,25 @@ router.get('/transactions', validateApiKey, async (req: any, res) => {
     }
 });
 
+router.delete('/transactions', validateApiKey, async (req: any, res) => {
+    try {
+        const environment = req.query.environment as string;
+        const result = await gatewayService.clearTransactions(req.appContext.id, environment);
+        res.json(result);
+    } catch (e: any) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+router.delete('/transactions/:reference', validateApiKey, async (req: any, res) => {
+    try {
+        const result = await gatewayService.deleteTransaction(req.params.reference, req.appContext.id);
+        res.json(result);
+    } catch (e: any) {
+        res.status(404).json({ error: e.message });
+    }
+});
+
 router.get('/transactions/:reference/logs', validateApiKey, async (req: any, res) => {
     try {
         const result = await gatewayService.getTransactionLogs(req.params.reference);

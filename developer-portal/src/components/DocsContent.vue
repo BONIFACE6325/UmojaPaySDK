@@ -2,11 +2,18 @@
 import { ref, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useEnvStore } from '../stores/env';
+import { useAuthStore } from '../stores/auth';
 import TransactionFlowSimulator from './TransactionFlowSimulator.vue';
 import ThemeSwitcher from './ThemeSwitcher.vue';
 
 const router = useRouter();
 const env = useEnvStore();
+const auth = useAuthStore();
+
+const handleLogout = () => {
+    auth.logout();
+    window.location.href = '/login';
+};
 const activeSection = ref('intro');
 const activeLifecycleTab = ref<'sandbox' | 'production'>('sandbox');
 const showLiveWarning = ref(false);
@@ -76,7 +83,13 @@ onUnmounted(() => observer?.disconnect());
           <i :class="['ti', s.icon, 'text-xl opacity-70']"></i>
           <span>{{ s.title }}</span>
         </button>
-        <div class="pt-8 border-t border-slate-100 dark:border-white/5">
+        <div class="pt-8 border-t border-slate-100 dark:border-white/5 space-y-2">
+          <!-- Back to Dashboard -->
+          <router-link to="/dashboard" class="group flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-50 dark:hover:bg-white/5 transition-all">
+            <i class="ti ti-layout-dashboard text-xl opacity-70 group-hover:text-emerald-500"></i>
+            <span>Dashboard</span>
+          </router-link>
+          
           <router-link to="/lab" class="flex items-center justify-between p-4 rounded-2xl bg-slate-900 text-white shadow-xl hover:scale-[1.02] transition-all">
             <div class="flex flex-col">
               <span class="text-[9px] font-black uppercase tracking-widest opacity-60">Try Sandbox</span>
@@ -84,6 +97,12 @@ onUnmounted(() => observer?.disconnect());
             </div>
             <i class="ti ti-arrow-right text-lg"></i>
           </router-link>
+
+          <!-- Logout Button -->
+          <button @click="handleLogout" class="w-full flex items-center justify-center space-x-2 text-[10px] font-black text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 py-3 rounded-xl transition-colors uppercase tracking-widest mt-2">
+            <i class="ti ti-logout text-sm"></i>
+            <span>Logout</span>
+          </button>
         </div>
       </nav>
     </aside>
@@ -102,6 +121,10 @@ onUnmounted(() => observer?.disconnect());
                 <button @click="handleEnvToggle('sandbox')" :class="env.isSandbox ? 'bg-emerald-500 text-white' : 'bg-slate-100 dark:bg-white/5 text-slate-500'" class="px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Sandbox</button>
                 <button @click="handleEnvToggle('live')" :class="env.isLive ? 'bg-emerald-500 text-white' : 'bg-slate-100 dark:bg-white/5 text-slate-500'" class="px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Live</button>
             </div>
+            <div class="h-6 w-[1px] bg-slate-200 dark:bg-white/10"></div>
+            <button @click="handleLogout" class="p-2.5 text-slate-400 hover:text-rose-500 transition-all" title="Logout">
+               <i class="ti ti-logout text-lg"></i>
+            </button>
         </div>
       </header>
 

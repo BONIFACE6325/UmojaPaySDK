@@ -8,12 +8,13 @@ services:
     volumes:
       - ./platform-backend:/app
       - ./sdk-js:/sdk-js
-      - /app/node_modules
     environment:
       - NODE_ENV=development
       - PORT=4000
     networks:
       - tzpay_net
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   # 2. Frontend Service
   frontend_v2:

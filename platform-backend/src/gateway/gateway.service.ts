@@ -67,17 +67,20 @@ export class GatewayService {
             this.log(`[Gateway] Step 2: PRODUCTION MODE detected. Delegating to ClickPesa Live Adapter...`, reference);
             return await this.handleLiveClickPesa(data, app);
         }
-        // ----------------------------------------
+        
+        // Detect MNO provider for display name
+        const mnoAdapter = MnoFactory.getAdapter(provider);
+        const providerName = mnoAdapter.providerName;
+        const txnEnv = data.live_credentials?.gateway === 'clickpesa' ? 'live' : 'sandbox';
 
         // 1. Create Transaction (PENDING)
         const transactionId = `TXN-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
         try {
-            const environment = (data.live_credentials && data.live_credentials.gateway === 'clickpesa') ? 'live' : 'sandbox';
-            const result = await db.run(
+            await db.run(
                 `INSERT INTO transactions (reference, amount, phone, provider, status, app_id, transaction_id, environment)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-                reference, amount, phone, provider, 'PENDING', app.id, transactionId, environment
+                reference, amount, phone, providerName, 'PENDING', app.id, transactionId, txnEnv
             );
         } catch (dbError: any) {
             console.error('[Gateway] Database error:', dbError);
@@ -85,14 +88,14 @@ export class GatewayService {
         }
 
         // 2. Trigger Async Simulation (Fire and Forget)
-        this.simulateProviderFlow(transactionId, app, { ...data, provider, description });
+        this.simulateProviderFlow(transactionId, app, { ...data, provider: providerName, description });
 
         // 3. Return Immediate Response
         return {
             reference,
             transactionId,
             status: 'PENDING',
-            provider, // Return detected provider
+            provider: providerName,
             message: 'Transaction initiated successfully'
         };
     }
@@ -105,34 +108,34 @@ export class GatewayService {
             // 1. Immediate validation
             const isPhoneValid = /^255[0-9]{9}$/.test(_originalData.phone);
             if (!isPhoneValid) {
-                this.log(`[Sandbox] ❌ VALIDATION ERROR: Invalid phone number format.`, ref);
+                this.log(`[Sandbox] VALIDATION ERROR: Invalid phone number format.`, ref);
                 await db.run('UPDATE transactions SET status = ? WHERE transaction_id = ?', 'FAILED', transactionId);
                 return;
             }
 
             // STAGE 1: Handshake with Provider (ClickPesa)
-            this.log(`[Sandbox] 📡 STAGE 1: Forwarding request to Provider (ClickPesa Simulation)...`, ref);
+            this.log(`[Sandbox] STAGE 1: Forwarding request to Provider (ClickPesa Simulation)...`, ref);
             await new Promise(resolve => setTimeout(resolve, 1500));
-            this.log(`[Sandbox] ✅ PROVIDER ACK: Request received by ClickPesa Gateway.`, ref);
+            this.log(`[Sandbox] PROVIDER ACK: Request received by ClickPesa Gateway.`, ref);
 
             // STAGE 1.5: MSISDN Name Lookup (Realistic Background Task)
-            this.log(`[Sandbox] 🔍 STAGE 1.5: Performing MSISDN Lookup to identify account owner...`, ref);
+            this.log(`[Sandbox] STAGE 1.5: Performing MSISDN Lookup to identify account owner...`, ref);
             await new Promise(resolve => setTimeout(resolve, 1200)); // Delay for realism
             const names = ["AMANI J. MASSAWE", "ZUHURA H. SAIDI", "IBRAHIM K. BAKARI", "NEEMA S. MOLLEL", "BONIFACE L. MUSHI", "KHALFAN S. KHALFAN"];
             const randomName = names[Math.floor(Math.random() * names.length)];
             await db.run('UPDATE transactions SET customer_name = ? WHERE transaction_id = ?', randomName, transactionId);
-            this.log(`[Sandbox] ✅ LOOKUP SUCCESS: Account owner identified as "${randomName}"`, ref);
+            this.log(`[Sandbox] LOOKUP SUCCESS: Account owner identified as "${randomName}"`, ref);
 
             // STAGE 2 & 3: Delegate to specific MNO Adapter
             const mnoAdapter = MnoFactory.getAdapter(_originalData.provider);
-            this.log(`[Sandbox] 📤 STAGE 2: Dispatching request to ${mnoAdapter.providerName} virtual gateway...`, ref);
+            this.log(`[Sandbox] STAGE 2: Dispatching request to ${mnoAdapter.providerName} virtual gateway...`, ref);
             
             const mnoResponse = await mnoAdapter.processPush(_originalData.phone, _originalData.amount, ref);
 
             // STAGE 4: Final Settlement
             const status = _originalData.force_status || mnoResponse.status;
             
-            this.log(`[Sandbox] 🏁 STAGE 3: Settlement complete. Status: ${status}`, ref);
+            this.log(`[Sandbox] STAGE 3: Settlement complete. Status: ${status}`, ref);
             
             await db.run(
                 'UPDATE transactions SET status = ? WHERE transaction_id = ?',
@@ -156,7 +159,7 @@ export class GatewayService {
                 }
             }
         } catch (e: any) {
-            this.log(`[Sandbox] ❌ CRITICAL ERROR: ${e.message}`, ref);
+            this.log(`[Sandbox] CRITICAL ERROR: ${e.message}`, ref);
             await db.run('UPDATE transactions SET status = ? WHERE transaction_id = ?', 'FAILED', transactionId);
         }
     }
@@ -201,11 +204,14 @@ export class GatewayService {
             }
             console.log(`[Webhook] ✅ Delivery Success: ${url}`);
         } catch (e: any) {
-            const errorMsg = e.code === 'ECONNREFUSED' 
-                ? `Connection Refused: Target server (${url}) is OFFLINE.` 
-                : `Delivery Failed: ${e.message}`;
+            let errorMsg = e.message;
+            if (e.code === 'ECONNREFUSED') {
+                errorMsg = `Connection Refused: Target server (${url}) is OFFLINE or not listening on 0.0.0.0. Use host.docker.internal for local dev.`;
+            } else if (e.response) {
+                errorMsg = `HTTP ${e.response.status}: ${JSON.stringify(e.response.data)}`;
+            }
             
-            console.error(`[Webhook] ❌ ERROR: ${errorMsg}`);
+            console.error(`[Webhook] ❌ ERROR DETAILS: ${errorMsg}`);
 
             // 4. Update or Create Log on Failure
             const db = getDb();
@@ -254,73 +260,115 @@ export class GatewayService {
         );
 
         if (!txn) throw new Error('Transaction not found');
-
-        // Only sync if it has a gateway_secret (Live Transaction)
+        // Only sync live transactions
         if (!txn.gateway_secret) {
-            return { ...txn, message: 'Simulation transaction (no upstream sync available)' };
+            return { ...txn, message: 'Simulation transaction (no upstream sync available)', loading: false };
         }
 
         try {
-            // Initialize Adapter
             const creds: ClickPesaCredentials = {
                 apiKey: 'IDhVQhSpW1EEpUe8d9co4vo6Jlvk1wD7',
                 apiSecret: txn.gateway_secret
             };
-
             const adapter = new ClickPesaAdapter(creds, false);
-            
-            // SANITIZE: ClickPesa expects alphanumeric only
             const sanitizedReference = reference.replace(/[^a-zA-Z0-9]/g, '');
             this.log(`[Gateway] Syncing status for ${sanitizedReference} (Original: ${reference})...`, reference);
-            
-            try {
-                const statusUpdate = await adapter.queryStatus(sanitizedReference);
 
-                if (statusUpdate.status !== txn.status || (!txn.customer_name && statusUpdate.customerName)) {
-                    this.log(`[Gateway] Updating ${reference}: ${txn.status} -> ${statusUpdate.status}`, reference);
+            const maxAttempts = 6;
+            const delayMs = 2500;
+            let lastUpdate: any = null;
+            let resolvedName: string | null = null;
 
-                    await db.run(
-                        'UPDATE transactions SET status = ?, transaction_id = ?, customer_name = ? WHERE reference = ?',
-                        statusUpdate.status,
-                        statusUpdate.transactionId || txn.transaction_id,
-                        statusUpdate.customerName || txn.customer_name,
-                        reference
-                    );
+            for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+                try {
+                    const statusUpdate = await adapter.queryStatus(sanitizedReference);
+                    // Extract possible customer name fields
+                    const customerName =
+                        statusUpdate.customerName ||
+                        (statusUpdate as any).customer_name ||
+                        (statusUpdate as any).payer_name ||
+                        (statusUpdate as any).customer?.customerName ||
+                        (statusUpdate as any).data?.customerName ||
+                        (statusUpdate as any).data?.payer_name ||
+                        null;
 
-                    return {
-                        ...txn,
-                        status: statusUpdate.status,
-                        customer_name: statusUpdate.customerName || txn.customer_name,
-                        message: `Status synced: ${statusUpdate.status}`
-                    };
+                    // Update DB if status or customer name changed
+                    if (statusUpdate.status !== txn.status || (!txn.customer_name && customerName)) {
+                        await db.run(
+                            'UPDATE transactions SET status = ?, transaction_id = ?, customer_name = ? WHERE reference = ?',
+                            statusUpdate.status,
+                            statusUpdate.transactionId || txn.transaction_id,
+                            customerName || txn.customer_name,
+                            reference
+                        );
+                    }
+
+                    if (customerName) {
+                        resolvedName = customerName;
+                        return {
+                            ...txn,
+                            status: statusUpdate.status,
+                            customer_name: customerName,
+                            loading: false,
+                            message: `Status synced: ${statusUpdate.status}`
+                        };
+                    }
+                    lastUpdate = statusUpdate;
+                } catch (queryError: any) {
+                    if (queryError.message.includes('Invalid or missing payment')) {
+                        await db.run('UPDATE transactions SET status = ? WHERE reference = ?', 'FAILED', reference);
+                        return { ...txn, status: 'FAILED', loading: false, message: 'Transaction not found at gateway. Marked as FAILED.' };
+                    }
+                    if (attempt === maxAttempts) throw queryError;
                 }
-            } catch (queryError: any) {
-                // If ClickPesa explicitly says it's missing, and it's an old pending transaction, mark as FAILED
-                if (queryError.message.includes('Invalid or missing payment')) {
-                    this.log(`[Gateway] ClickPesa could not find ${sanitizedReference}. Marking as FAILED locally.`, reference);
-                    await db.run('UPDATE transactions SET status = ? WHERE reference = ?', 'FAILED', reference);
-                    return { ...txn, status: 'FAILED', message: 'Transaction not found at gateway. Marked as FAILED.' };
-                }
-                throw queryError;
+                // wait before next attempt
+                await new Promise(res => setTimeout(res, delayMs));
             }
 
-            return { ...txn, message: `Status is already up to date: ${txn.status}` };
-
+            // No name resolved after retries – keep loading state
+            return {
+                ...txn,
+                status: lastUpdate?.status || txn.status,
+                customer_name: null,
+                loading: true,
+                message: 'Fetching customer name…'
+            };
         } catch (error: any) {
             console.error(`[Gateway] Sync failed for ${reference}:`, error.message);
-            // If ClickPesa says not found, maybe it failed?
-            throw new Error(`Failed to sync status: ${error.message}`);
+            return { ...txn, loading: false, message: error.message };
         }
     }
 
     async getTransactions(appId: number, environment?: string) {
         const db = getDb();
-        let env = environment || 'sandbox';
-        if (env === 'live') env = 'production';
+        const env = environment || 'sandbox';
         return await db.all(
-            'SELECT * FROM transactions WHERE app_id = ? AND environment = ? ORDER BY created_at DESC LIMIT 50',
+            'SELECT * FROM transactions WHERE app_id = ? AND environment = ? ORDER BY rowid DESC LIMIT 200',
             [appId, env]
         );
+    }
+
+    async deleteTransaction(reference: string, appId: number) {
+        const db = getDb();
+        const txn = await db.get('SELECT * FROM transactions WHERE reference = ? AND app_id = ?', [reference, appId]);
+        if (!txn) throw new Error('Transaction not found or unauthorized');
+        await db.run('DELETE FROM logs WHERE reference = ?', [reference]);
+        await db.run('DELETE FROM webhook_logs WHERE transaction_id = ?', [txn.id]);
+        await db.run('DELETE FROM transactions WHERE reference = ? AND app_id = ?', [reference, appId]);
+        return { success: true, message: 'Transaction deleted' };
+    }
+
+    async clearTransactions(appId: number, environment?: string) {
+        const db = getDb();
+        const env = environment || 'sandbox';
+        // Get transaction ids to cascade-delete logs
+        const txns = await db.all('SELECT id, reference FROM transactions WHERE app_id = ? AND environment = ?', [appId, env]);
+        for (const txn of txns) {
+            await db.run('DELETE FROM logs WHERE reference = ?', [txn.reference]);
+            await db.run('DELETE FROM webhook_logs WHERE transaction_id = ?', [txn.id]);
+        }
+        await db.run('DELETE FROM transactions WHERE app_id = ? AND environment = ?', [appId, env]);
+        return { success: true, deleted: txns.length };
     }
 
     async getTransactionLogs(reference: string) {
@@ -331,15 +379,14 @@ export class GatewayService {
 
     async getWebhookLogs(appId: number, environment?: string) {
         const db = getDb();
-        let env = environment || 'sandbox';
-        if (env === 'live') env = 'production';
+        const env = environment || 'sandbox';
         return await db.all(`
             SELECT w.*, t.reference 
             FROM webhook_logs w
             JOIN transactions t ON w.transaction_id = t.id
-            WHERE t.app_id = ? AND t.environment = ? AND w.status != 'SENT'
+            WHERE t.app_id = ? AND t.environment = ?
             ORDER BY w.created_at DESC
-            LIMIT 50
+            LIMIT 200
         `, [appId, env]);
     }
 
@@ -347,15 +394,35 @@ export class GatewayService {
      * Handle real USSD push via ClickPesa
      */
     private async handleLiveClickPesa(data: any, app: any) {
-        const { apiKey, apiSecret, environment } = data.live_credentials;
+        const { apiKey, apiSecret, environment: credEnv } = data.live_credentials;
         const { phone, amount, reference, currency, description } = data;
         const db = getDb();
 
-        const baseUrl = environment === 'production'
+        const baseUrl = credEnv === 'production'
             ? 'https://api.clickpesa.com'
             : 'https://sandbox.clickpesa.com';
 
-        this.log(`[Gateway] Initiating ClickPesa Live Request on ${environment}...`, reference);
+        // 1. Create Transaction (PENDING) for live flow
+        const transactionId = `TXN-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+        // Determine provider for live transaction (fallback to detection if not supplied)
+        const providerKey = data.provider || (function(){
+            try {
+                const det = detectProvider(data.phone);
+                return det.provider;
+            } catch {
+                return 'vodacom'; // default fallback
+            }
+        })();
+        const mnoAdapter = MnoFactory.getAdapter(providerKey);
+        const providerName = mnoAdapter.providerName;
+        const txnEnv = data.live_credentials?.gateway === 'clickpesa' ? 'live' : 'sandbox';
+        await db.run(
+            `INSERT INTO transactions (reference, amount, phone, provider, status, app_id, transaction_id, environment)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            reference, amount, phone, providerName, 'PENDING', app.id, transactionId, txnEnv
+        );
+        // Continue with live ClickPesa request
+
 
         try {
             // 1. Get Token (Try primary endpoint)
@@ -470,11 +537,10 @@ export class GatewayService {
 
             // 5. Record in DB (Status PROCESSING/PENDING)
             // Store the apiSecret in gateway_secret so we can verify the webhook later
-            await db.run(
-                `INSERT INTO transactions (reference, amount, phone, provider, status, app_id, transaction_id, gateway_secret, environment)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                reference, amount, phone, result.channel || 'clickpesa', 'PENDING', app.id, transactionId, apiSecret, environment
-            );
+                await db.run(
+                    `UPDATE transactions SET transaction_id = ?, gateway_secret = ?, status = ?, provider = ?, environment = ? WHERE reference = ?`,
+                    transactionId, apiSecret, 'PROCESSING', result.channel || 'clickpesa', txnEnv, reference
+                );
 
             return {
                 reference,

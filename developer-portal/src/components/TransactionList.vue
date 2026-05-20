@@ -137,6 +137,82 @@ const syncStatus = async (reference: string) => {
     }
 };
 
+const deleteTransaction = async (reference: string) => {
+    const result = await (window as any).Swal.fire({
+        title: '<span class="text-sm font-black">Delete Transaction?</span>',
+        html: `<span class="text-xs text-slate-400">This will permanently remove <strong class="font-mono text-rose-400">#${reference}</strong> and all its logs. This cannot be undone.</span>`,
+        icon: 'warning',
+        background: '#1e293b',
+        color: '#f8fafc',
+        showCancelButton: true,
+        confirmButtonText: 'Delete',
+        cancelButtonText: 'Cancel',
+        buttonsStyling: false,
+        customClass: {
+            confirmButton: 'px-6 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-black text-xs mr-2',
+            cancelButton: 'px-6 py-2.5 bg-slate-700 hover:bg-slate-600 text-white rounded-xl font-black text-xs'
+        }
+    });
+    if (!result.isConfirmed) return;
+    try {
+        await axios.delete(`/api/transactions/${reference}`, {
+            headers: { 'Authorization': `Bearer ${props.apiKey}`, 'X-API-Secret': props.apiSecret }
+        });
+        await fetchTransactions();
+    } catch (e: any) {
+        (window as any).Swal.fire('Error', e.response?.data?.error || 'Failed to delete', 'error');
+    }
+};
+
+const clearAllTransactions = async () => {
+    if (transactions.value.length === 0) return;
+    const result = await (window as any).Swal.fire({
+        title: '<span class="text-sm font-black">Clear All Logs?</span>',
+        html: `<span class="text-xs text-slate-400">This will permanently delete <strong class="text-rose-400">${transactions.value.length} transaction${transactions.value.length !== 1 ? 's' : ''}</strong> and all associated logs for the current environment. This cannot be undone.</span>`,
+        icon: 'warning',
+        background: '#1e293b',
+        color: '#f8fafc',
+        showCancelButton: true,
+        confirmButtonText: 'Clear All',
+        cancelButtonText: 'Cancel',
+        buttonsStyling: false,
+        customClass: {
+            confirmButton: 'px-6 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-black text-xs mr-2',
+            cancelButton: 'px-6 py-2.5 bg-slate-700 hover:bg-slate-600 text-white rounded-xl font-black text-xs'
+        }
+    });
+    if (!result.isConfirmed) return;
+    try {
+        await axios.delete(`/api/transactions?environment=${env.currentEnv}`, {
+            headers: { 'Authorization': `Bearer ${props.apiKey}`, 'X-API-Secret': props.apiSecret }
+        });
+        await fetchTransactions();
+    } catch (e: any) {
+        (window as any).Swal.fire('Error', e.response?.data?.error || 'Failed to clear', 'error');
+    }
+};
+const viewPayload = (log: any) => {
+    let payloadStr = '';
+    try {
+        const parsed = typeof log.payload === 'string' ? JSON.parse(log.payload) : log.payload;
+        payloadStr = JSON.stringify(parsed, null, 4);
+    } catch (e) {
+        payloadStr = typeof log.payload === 'string' ? log.payload : 'Unable to parse payload';
+    }
+
+    (window as any).Swal.fire({
+        title: '<span class="text-xs font-black uppercase tracking-[0.2em] text-slate-400">Webhook Payload</span>',
+        html: `<div class="bg-[#0f172a] rounded-2xl p-6 font-mono text-[12px] text-left max-h-[70vh] overflow-y-auto custom-scrollbar border border-white/10 shadow-[inset_0_0_20px_rgba(0,0,0,0.5)]">
+                 <pre class="text-emerald-400 leading-relaxed">${payloadStr}</pre>
+               </div>`,
+        width: '600px',
+        background: '#1e293b',
+        confirmButtonText: 'SAWA',
+        buttonsStyling: false,
+        customClass: { confirmButton: 'px-8 py-3 bg-emerald-600 text-white rounded-xl font-black text-xs' }
+    });
+};
+
 const paginatedTransactions = computed(() => {
     const start = (currentPage.value - 1) * itemsPerPage;
     return transactions.value.slice(start, start + itemsPerPage);
@@ -166,6 +242,14 @@ onUnmounted(() => { if (pollInterval.value) clearInterval(pollInterval.value); }
             </div>
             
             <div class="flex gap-2">
+                <button 
+                    v-if="activeTab === 'transactions' && transactions.length > 0"
+                    @click="clearAllTransactions" 
+                    class="flex items-center gap-1.5 px-3 py-1.5 text-rose-500 hover:bg-rose-500/10 border border-rose-500/20 rounded-lg transition-all text-[9px] font-black uppercase tracking-wider"
+                    title="Clear all transaction logs for this environment"
+                >
+                    <i class="ti ti-trash text-sm"></i> Clear All
+                </button>
                 <button @click="fetchTransactions" class="p-2 text-slate-400 hover:text-emerald-500 transition-all">
                     <i class="ti ti-refresh text-lg"></i>
                 </button>
@@ -196,7 +280,7 @@ onUnmounted(() => { if (pollInterval.value) clearInterval(pollInterval.value); }
             <th class="px-6 py-4">Phone</th>
             <th class="px-6 py-4">Amount</th>
             <th class="px-6 py-4 text-center">Status</th>
-            <th class="px-6 py-4 text-right">Logs</th>
+            <th class="px-6 py-4 text-right">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-black/5 dark:divide-white/5">
@@ -206,8 +290,8 @@ onUnmounted(() => { if (pollInterval.value) clearInterval(pollInterval.value); }
             </td>
             <td class="px-6 py-4">
                 <div class="flex flex-col">
-                    <!-- Show pulsing 'Resolving...' for PENDING without a name -->
-                    <template v-if="!tx.customer_name && tx.status === 'PENDING'">
+                    <!-- Show pulsing 'Resolving...' for PENDING or PROCESSING without a name -->
+                    <template v-if="(!tx.customer_name || tx.customer_name === 'Awaiting network response...') && (tx.status === 'PENDING' || tx.status === 'PROCESSING')">
                         <span class="text-xs font-black text-blue-400 animate-pulse flex items-center gap-1">
                             <i class="ti ti-loader-2 animate-spin text-sm"></i> Resolving...
                         </span>
@@ -236,19 +320,23 @@ onUnmounted(() => { if (pollInterval.value) clearInterval(pollInterval.value); }
             </td>
             <td class="px-6 py-4 text-right">
                 <div class="flex items-center justify-end gap-2">
-                    <!-- Force Sync button for PENDING live transactions -->
+                    <!-- Force Sync button for PENDING or PROCESSING live transactions -->
                     <button 
-                        v-if="tx.status === 'PENDING'"
+                        v-if="tx.status === 'PENDING' || tx.status === 'PROCESSING'"
                         @click="syncStatus(tx.reference)"
                         :disabled="syncingRefs.has(tx.reference)"
-                        class="inline-flex items-center justify-center w-10 h-10 bg-blue-500/10 hover:bg-blue-500 text-blue-500 hover:text-white rounded-xl transition-all border border-blue-500/20 disabled:opacity-40"
+                        class="inline-flex items-center justify-center w-9 h-9 bg-blue-500/10 hover:bg-blue-500 text-blue-500 hover:text-white rounded-xl transition-all border border-blue-500/20 disabled:opacity-40"
                         title="Force sync status from ClickPesa"
                     >
-                        <i :class="['ti', syncingRefs.has(tx.reference) ? 'ti-loader-2 animate-spin' : 'ti-refresh', 'text-lg']"></i>
+                        <i :class="['ti', syncingRefs.has(tx.reference) ? 'ti-loader-2 animate-spin' : 'ti-refresh', 'text-base']"></i>
                     </button>
                     <!-- View Logs button -->
-                    <button @click="viewLogs(tx.reference)" class="inline-flex items-center justify-center w-10 h-10 bg-emerald-500/10 hover:bg-emerald-500 text-emerald-600 dark:text-emerald-400 hover:text-white rounded-xl transition-all border border-emerald-500/20 shadow-sm" title="View Transaction Logs">
-                        <i class="ti ti-file-code text-lg"></i>
+                    <button @click="viewLogs(tx.reference)" class="inline-flex items-center justify-center w-9 h-9 bg-emerald-500/10 hover:bg-emerald-500 text-emerald-600 dark:text-emerald-400 hover:text-white rounded-xl transition-all border border-emerald-500/20 shadow-sm" title="View Transaction Logs">
+                        <i class="ti ti-file-code text-base"></i>
+                    </button>
+                    <!-- Delete button -->
+                    <button @click="deleteTransaction(tx.reference)" class="inline-flex items-center justify-center w-9 h-9 opacity-0 group-hover:opacity-100 bg-rose-500/10 hover:bg-rose-500 text-rose-500 hover:text-white rounded-xl transition-all border border-rose-500/20" title="Delete this transaction">
+                        <i class="ti ti-trash text-base"></i>
                     </button>
                 </div>
             </td>

@@ -14,9 +14,14 @@ const selectedApp = ref<any>(null);
 const showLiveWarning = ref(false);
 const toast = ref<{ message: string; type: 'success' | 'error' } | null>(null);
 
+const handleLogout = () => {
+    auth.logout();
+    window.location.href = '/login';
+};
+
 const paymentForm = ref({
-    phone: '255754000000',
-    amount: 1000,
+    phone: '',
+    amount: 0,
     currency: 'TZS',
     cpClientId: localStorage.getItem('cp_client_id') || 'IDhVQhSpW1EEpUe8d9co4vo6Jlvk1wD7',
     cpApiKey: localStorage.getItem('cp_api_key') || 'SKWpdLjsDIIBxG2pCTpYRKq55144PStwak0xw8WPzY'
@@ -131,7 +136,7 @@ watch(() => env.currentEnv, () => {
                   Live
                 </button>
             </div>
-            <button @click="auth.logout()" class="p-2.5 text-slate-400 hover:text-rose-500 transition-all">
+            <button @click="handleLogout" class="p-2.5 text-slate-400 hover:text-rose-500 transition-all" title="Logout">
                <i class="ti ti-logout text-lg"></i>
             </button>
         </div>
@@ -145,8 +150,8 @@ watch(() => env.currentEnv, () => {
                   <!-- Terminal Side -->
                   <div class="lg:col-span-5 h-full">
                       <PaymentForm 
-                          :api-key="selectedApp.api_key"
-                          :api-secret="selectedApp.api_secret"
+                          v-model:apiKey="selectedApp.api_key"
+                          v-model:apiSecret="selectedApp.api_secret"
                           v-model:phone="paymentForm.phone"
                           v-model:amount="paymentForm.amount"
                           v-model:currency="paymentForm.currency"

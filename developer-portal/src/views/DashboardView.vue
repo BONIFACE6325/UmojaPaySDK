@@ -41,13 +41,20 @@ const fetchApps = async () => {
     try {
         const res = await axios.get('/auth/apps');
         apps.value = res.data;
-        if (apps.value.length > 0 && !selectedApp.value) {
-            selectedApp.value = apps.value[0] || null;
+        const savedAppId = localStorage.getItem('umojapay_selected_app_id');
+        if (apps.value.length > 0) {
+            if (savedAppId) {
+                const found = apps.value.find(a => a.id === Number(savedAppId));
+                selectedApp.value = found ? found : apps.value[0]!
+            } else {
+                selectedApp.value = apps.value[0]!;
+            }
         }
     } catch (e: any) {
         showToast('Failed to fetch apps', 'error');
     }
 };
+    
 
 const createApp = async () => {
     try {
@@ -104,9 +111,10 @@ onMounted(() => {
     }
 });
 
-watch(() => env.currentEnv, () => {
-    selectedApp.value = null;
-    fetchApps();
+watch(() => selectedApp.value?.id, (newId) => {
+    if (newId) {
+        localStorage.setItem('umojapay_selected_app_id', String(newId));
+    }
 });
 </script>
 
@@ -176,9 +184,9 @@ watch(() => env.currentEnv, () => {
                     <div class="space-y-1">
                         <div class="flex items-center gap-2 mb-1">
                            <span class="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 text-[9px] font-black uppercase rounded-md border border-emerald-500/20">Recommended</span>
-                           <h3 class="text-xl font-bold">Interactive Testing Playground</h3>
+                           <h3 class="text-xl font-black text-white">Interactive Testing Playground</h3>
                         </div>
-                        <p class="text-slate-400 text-sm font-medium">Test your USSD Push and Webhooks for <span class="text-white font-bold">{{ selectedApp.name }}</span> in a simulated environment.</p>
+                        <p class="text-slate-200 dark:text-slate-300 text-sm font-medium">Test your USSD Push and Webhooks for <span class="text-white font-bold">{{ selectedApp.name }}</span> in a simulated environment.</p>
                     </div>
                     <router-link to="/lab" class="px-8 py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-xs uppercase tracking-widest transition-all shadow-lg shadow-emerald-600/20">Launch Testing Lab</router-link>
                 </div>
